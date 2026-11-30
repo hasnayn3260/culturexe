@@ -34,6 +34,7 @@ function localApiPlugin() {
     ['/api/surveys/respondent-users', '/api/surveys/respondent-users.ts'],
     ['/api/surveys/reminders', '/api/surveys/reminders.ts'],
     ['/api/surveys/receipt', '/api/surveys/receipt.ts'],
+    ['/api/webhooks/postmark', '/api/webhooks/postmark.ts'],
   ])
 
   return {

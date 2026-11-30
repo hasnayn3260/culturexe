@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 
 import { createClient } from '@supabase/supabase-js'
 
+import { tryRecordSurveyEmailMessage } from '../email/engagement.js'
 import { sendSurveyInvitationEmail } from '../email/postmark.js'
 import { normaliseApiPayload } from '../errors.js'
 import { isPendingSurveyInvitation } from './invitationPolicy.js'
@@ -390,7 +391,7 @@ export async function route(request: Request): Promise<Response> {
         }
 
         try {
-          await sendSurveyInvitationEmail({
+          const messageId = await sendSurveyInvitationEmail({
             to: respondent.email,
             organisationId: organisation.id,
             surveyId: survey.id,
@@ -406,6 +407,15 @@ export async function route(request: Request): Promise<Response> {
               survey_url: `${siteUrl}/assess/${respondent.token}`,
               support_email: supportEmail,
             },
+          })
+          await tryRecordSurveyEmailMessage(auth.admin, {
+            messageId,
+            organisationId: organisation.id,
+            surveyId: survey.id,
+            respondentId: respondent.id,
+            emailType: 'invitation',
+            tag: 'survey-invitation',
+            messageStream: env('POSTMARK_STREAM_SURVEYS') || 'outbound',
           })
 
           const invitedAt = new Date().toISOString()
@@ -500,7 +510,7 @@ export async function route(request: Request): Promise<Response> {
           continue
         }
 
-        await sendSurveyInvitationEmail({
+        const messageId = await sendSurveyInvitationEmail({
           to: row.email,
           organisationId: organisation.id,
           surveyId: survey.id,
@@ -516,6 +526,15 @@ export async function route(request: Request): Promise<Response> {
             survey_url: `${siteUrl}/assess/${respondent.token}`,
             support_email: supportEmail,
           },
+        })
+        await tryRecordSurveyEmailMessage(auth.admin, {
+          messageId,
+          organisationId: organisation.id,
+          surveyId: survey.id,
+          respondentId: respondent.id,
+          emailType: 'invitation',
+          tag: 'survey-invitation',
+          messageStream: env('POSTMARK_STREAM_SURVEYS') || 'outbound',
         })
 
         const { error: invitedAtError } = await auth.admin

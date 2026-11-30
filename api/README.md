@@ -40,3 +40,17 @@ BUG_REPORT_TO_EMAIL=support@culturexe.com
 It uses the existing `POSTMARK_SERVER_TOKEN`, Supabase service credentials and
 optional `POSTMARK_STREAM_SUPPORT`. None of these values belong in `VITE_*`
 variables or browser code.
+
+Survey engagement webhooks use:
+
+```text
+POSTMARK_WEBHOOK_SECRET=<a random server-only secret>
+```
+
+Configure `/api/webhooks/postmark` as a webhook on every Postmark message stream
+used by `POSTMARK_STREAM_SURVEYS` and `POSTMARK_STREAM_REMINDERS`. Add the same
+secret as the custom `X-Webhook-Secret` request header and enable Delivery,
+Open (first open only), Click, Bounce, Spam Complaint and Subscription Change.
+The endpoint stores only scoped event counts and safe status fields; it does not
+store recipient addresses, message bodies, survey links, tokens, IP addresses or
+raw webhook payloads.

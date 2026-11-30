@@ -206,3 +206,26 @@ Resume point:
 - Moved the global report-opening event helper out of the React provider module
   so Vite Fast Refresh sees a component-only boundary and no longer flashes the
   development-only incompatible HMR export warning.
+
+## CXW-21 engagement analytics — 30 November 2026
+
+- Started the database foundation in
+  `20261130120000_survey_engagement_analytics.sql`.
+- Added a survey-email send ledger keyed by Postmark message ID and an
+  append-only, idempotent delivery/open/click/bounce/complaint event ledger.
+- Email analytics are linked to organisation, survey and respondent IDs already
+  included in invitation and reminder metadata. The ledger deliberately excludes
+  recipient email addresses, message bodies, survey tokens, raw links, IP
+  addresses and raw webhook payloads.
+- Added service-role-only recording functions and a staff-only aggregate funnel
+  covering assigned, email accepted, delivered, opened, clicked, accessed,
+  started, completed, abandoned, repeat access, bounced and complained counts.
+- Migration `20261130120000_survey_engagement_analytics.sql` was applied and all
+  eight validator checks passed with `issue_count = 0`.
+- Invitations, reminders and completion receipts now record Postmark message IDs
+  without turning a post-send analytics failure into a duplicate email retry.
+- Added `/api/webhooks/postmark`, protected by `POSTMARK_WEBHOOK_SECRET`, with
+  deterministic retry deduplication and safe event-field allowlisting.
+- Added the engagement funnel to the existing Analytics page; it respects the
+  established global organisation and survey selectors and does not replace the
+  per-question analytics, quality metrics, themes or exports.

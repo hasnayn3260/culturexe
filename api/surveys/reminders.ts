@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 
 import { createClient } from '@supabase/supabase-js'
 
+import { tryRecordSurveyEmailMessage } from '../email/engagement.js'
 import { sendSurveyReminderEmail } from '../email/postmark.js'
 import { normaliseApiPayload } from '../errors.js'
 import {
@@ -385,7 +386,7 @@ export async function route(request: Request): Promise<Response> {
           throw new Error('The reminder attempt could not be recorded, so no email was sent.')
         }
 
-        await sendSurveyReminderEmail({
+        const messageId = await sendSurveyReminderEmail({
           to: respondent.email,
           organisationId: organisation.id,
           surveyId: survey.id,
@@ -400,6 +401,15 @@ export async function route(request: Request): Promise<Response> {
             survey_url: `${siteUrl}/assess/${respondent.token}`,
             support_email: supportEmail,
           },
+        })
+        await tryRecordSurveyEmailMessage(auth.admin, {
+          messageId,
+          organisationId: organisation.id,
+          surveyId: survey.id,
+          respondentId: respondent.id,
+          emailType: 'reminder',
+          tag: 'survey-reminder',
+          messageStream: env('POSTMARK_STREAM_REMINDERS') || 'outbound',
         })
 
         const { error: timestampError } = await auth.admin

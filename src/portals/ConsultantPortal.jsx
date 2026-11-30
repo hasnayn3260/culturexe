@@ -31,6 +31,7 @@ import PercentageBar from '../features/analytics/components/PercentageBar'
 import ScoreBar from '../features/analytics/components/ScoreBar'
 import AnalysisScopeFilter from '../features/analytics/components/AnalysisScopeFilter'
 import SubmissionQualitySummary from '../features/analytics/components/SubmissionQualitySummary'
+import SurveyEngagementSummary from '../features/analytics/components/SurveyEngagementSummary'
 import { calculateLikertMetrics } from '../features/analytics/utils/likertScore'
 import {
   calculateSubmissionQuality,
@@ -2759,6 +2760,12 @@ export default function ConsultantPortal() {
                 <div className="hero-title">Analytics</div>
                 <div className="hero-sub">Per-question analysis — scores, distributions, choices, and open responses.</div>
               </div>
+
+              <SurveyEngagementSummary
+                organisationId={organisationScope === ALL_ORGANISATIONS ? null : organisationScope}
+                surveyId={survey?.id || null}
+                scopeLabel={`${organisationContext} · ${surveyContext}`}
+              />
 
               <ResultThemeManager
                 surveyId={survey?.id || null}

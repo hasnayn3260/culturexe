@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 
 import { createClient } from '@supabase/supabase-js'
 
+import { tryRecordSurveyEmailMessage } from '../email/engagement.js'
 import { sendSurveyReceiptEmail } from '../email/postmark.js'
 import { normaliseApiPayload } from '../errors.js'
 
@@ -257,6 +258,15 @@ async function route(request: Request): Promise<Response> {
         },
       })
       emailAccepted = true
+      await tryRecordSurveyEmailMessage(admin, {
+        messageId,
+        organisationId: organisation.id,
+        surveyId: survey.id,
+        respondentId: respondent.id,
+        emailType: 'receipt',
+        tag: 'survey-receipt',
+        messageStream: env('POSTMARK_STREAM_NOTIFICATIONS') || 'outbound',
+      })
 
       const { error: savedError } = await admin
         .from('survey_responses')
