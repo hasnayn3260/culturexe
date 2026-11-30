@@ -23,6 +23,8 @@ import UsersPage from '../features/users/pages/UsersPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import SettingsPage from '../features/profile/pages/SettingsPage'
 import NewsManagementPage from '../features/news/pages/NewsManagementPage'
+import IssuesPage from '../features/bug-reporting/pages/IssuesPage'
+import { openBugReport } from '../features/bug-reporting/components/BugReportProvider'
 import ResultThemeManager from '../features/client/components/ResultThemeManager'
 import PercentageBar from '../features/analytics/components/PercentageBar'
 import ScoreBar from '../features/analytics/components/ScoreBar'
@@ -37,6 +39,8 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from '../components/ui/
 import { Badge } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
+import { Button } from '../components/ui/button'
+import { Bug } from 'lucide-react'
 import { showErrorToast } from '../lib/errors/normaliseClientError'
 import './consultant.css'
 
@@ -2203,9 +2207,10 @@ export default function ConsultantPortal() {
         <div className="consultant-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
-            <div className="page-title">{{ dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
+            <div className="page-title">{{ dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', issues: 'Reported Issues', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
           </div>
-          {!['profile', 'settings'].includes(screen) && <div className="topbar-right">
+          <div className="topbar-right">
+            {!['profile', 'settings'].includes(screen) && <>
             <label className="sr-only" htmlFor="global-organisation-scope">
               Filter dashboard and analytics by organisation
             </label>
@@ -2228,10 +2233,19 @@ export default function ConsultantPortal() {
                 {isLive ? '● Live' : isClosed ? '✓ Closed' : isScheduled ? '◷ Scheduled' : '◷ Draft'}
               </span>
             )}
-          </div>}
+            </>}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 border-[#CBD7E5] bg-white font-semibold text-[#0D1F3C] shadow-none hover:bg-[#F7F9FC]"
+              onClick={event => openBugReport('button', event.currentTarget)}
+            >
+              <Bug className="size-4 text-[#0A8A7E]" /> Report a bug
+            </Button>
+          </div>
         </div>
 
-        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'survey' || screen === 'survey-templates' ? '!p-0' : ''}`}>
+        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'issues' || screen === 'survey' || screen === 'survey-templates' ? '!p-0' : ''}`}>
 
           {/* ════════ DASHBOARD ════════ */}
           {screen === 'dashboard' && (
@@ -2885,6 +2899,9 @@ export default function ConsultantPortal() {
 
           {/* ════════ CLIENT NEWS & UPDATES ════════ */}
           {screen === 'news-updates' && <NewsManagementPage />}
+
+          {/* ════════ REPORTED ISSUES ════════ */}
+          {screen === 'issues' && <IssuesPage />}
 
           {/* ════════ PERSONAL PROFILE ════════ */}
           {screen === 'profile' && (

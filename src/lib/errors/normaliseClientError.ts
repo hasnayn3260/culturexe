@@ -94,6 +94,18 @@ export function reportClientError(
   status?: number,
 ): string {
   const normalised = normaliseClientError(error, fallback, status)
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem('culturexe:last-error', JSON.stringify({
+        code: normalised.code,
+        reference: normalised.reference,
+        message: normalised.message,
+        timestamp: Date.now(),
+      }))
+    } catch {
+      // Diagnostics are optional and must never interrupt the original flow.
+    }
+  }
   showErrorToast(normalised)
   return formatUserError(normalised)
 }

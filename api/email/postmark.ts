@@ -3,6 +3,7 @@ export type PostmarkEmailCategory =
   | 'notifications'
   | 'surveys'
   | 'reminders'
+  | 'support'
 
 type PostmarkTrackingMode = 'None' | 'HtmlAndText'
 
@@ -66,6 +67,25 @@ type SendPostmarkTemplateEmailInput = {
   tag?: string
   metadata?: Record<string, string>
   replyTo?: string
+  attachments?: PostmarkAttachment[]
+}
+
+export type PostmarkAttachment = {
+  Name: string
+  Content: string
+  ContentType: string
+}
+
+type SendPostmarkEmailInput = {
+  category: PostmarkEmailCategory
+  to: string
+  subject: string
+  htmlBody: string
+  textBody: string
+  tag?: string
+  metadata?: Record<string, string>
+  replyTo?: string
+  attachments?: PostmarkAttachment[]
 }
 
 type SendTemporaryAccessEmailInput = {
@@ -133,6 +153,13 @@ const CATEGORY_CONFIG: Record<PostmarkEmailCategory, PostmarkCategoryConfig> = {
     trackOpens: true,
     trackLinks: 'HtmlAndText',
   },
+  support: {
+    fromEnv: 'POSTMARK_FROM_SUPPORT',
+    streamEnv: 'POSTMARK_STREAM_SUPPORT',
+    defaultStream: 'outbound',
+    trackOpens: false,
+    trackLinks: 'None',
+  },
 }
 
 function env(name: string): string | undefined {
@@ -151,10 +178,13 @@ export async function sendPostmarkTemplateEmail({
   tag = category,
   metadata = {},
   replyTo,
+  attachments = [],
 }: SendPostmarkTemplateEmailInput): Promise<string> {
   const serverToken = env('POSTMARK_SERVER_TOKEN')
   const config = CATEGORY_CONFIG[category]
-  const from = env(config.fromEnv)
+  const from = env(config.fromEnv) || (category === 'support'
+    ? env('SUPPORT_EMAIL') || 'support@culturexe.com'
+    : undefined)
   const messageStream = env(config.streamEnv) || config.defaultStream
   const resolvedReplyTo = replyTo || env('POSTMARK_REPLY_TO')
 
@@ -185,6 +215,7 @@ export async function sendPostmarkTemplateEmail({
         email_category: category,
         ...metadata,
       },
+      ...(attachments.length ? { Attachments: attachments } : {}),
     }),
   })
 
@@ -197,6 +228,92 @@ export async function sendPostmarkTemplateEmail({
   }
 
   return body.MessageID
+}
+
+export async function sendPostmarkEmail({
+  category,
+  to,
+  subject,
+  htmlBody,
+  textBody,
+  tag = category,
+  metadata = {},
+  replyTo,
+  attachments = [],
+}: SendPostmarkEmailInput): Promise<string> {
+  const serverToken = env('POSTMARK_SERVER_TOKEN')
+  const config = CATEGORY_CONFIG[category]
+  const from = env(config.fromEnv) || (category === 'support'
+    ? env('SUPPORT_EMAIL') || 'support@culturexe.com'
+    : undefined)
+  const messageStream = env(config.streamEnv) || config.defaultStream
+  const resolvedReplyTo = replyTo || env('POSTMARK_REPLY_TO')
+
+  if (!serverToken || !from) {
+    throw new Error(`Postmark configuration is missing POSTMARK_SERVER_TOKEN or ${config.fromEnv}.`)
+  }
+
+  const response = await fetch('https://api.postmarkapp.com/email', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'X-Postmark-Server-Token': serverToken,
+    },
+    body: JSON.stringify({
+      From: from,
+      To: to,
+      Subject: subject,
+      HtmlBody: htmlBody,
+      TextBody: textBody,
+      MessageStream: messageStream,
+      Tag: tag,
+      TrackOpens: config.trackOpens,
+      TrackLinks: config.trackLinks,
+      Metadata: { email_category: category, ...metadata },
+      ...(resolvedReplyTo ? { ReplyTo: resolvedReplyTo } : {}),
+      ...(attachments.length ? { Attachments: attachments } : {}),
+    }),
+  })
+
+  const body = await response.json().catch(() => null) as PostmarkTemplateResponse | null
+  if (!response.ok || body?.ErrorCode) {
+    throw new Error(body?.Message || `Postmark could not send the ${category} email.`)
+  }
+  if (!body?.MessageID) throw new Error('Postmark accepted the request without returning a message ID.')
+  return body.MessageID
+}
+
+export function sendBugReceiptEmail(input: {
+  to: string
+  model: object
+  reportId: string
+  reportNumber: string
+}): Promise<string> {
+  return sendPostmarkTemplateEmail({
+    category: 'support',
+    to: input.to,
+    templateAlias: env('POSTMARK_BUG_RECEIPT_TEMPLATE_ALIAS') || 'bug-report-receipt',
+    model: input.model,
+    tag: 'bug-report-receipt',
+    metadata: { email_type: 'bug-report-receipt', report_id: input.reportId, report_number: input.reportNumber },
+  })
+}
+
+export function sendBugStatusEmail(input: {
+  to: string
+  model: object
+  reportId: string
+  reportNumber: string
+}): Promise<string> {
+  return sendPostmarkTemplateEmail({
+    category: 'support',
+    to: input.to,
+    templateAlias: env('POSTMARK_BUG_STATUS_TEMPLATE_ALIAS') || 'bug-report-status',
+    model: input.model,
+    tag: 'bug-report-status',
+    metadata: { email_type: 'bug-report-status', report_id: input.reportId, report_number: input.reportNumber },
+  })
 }
 
 export function sendTemporaryAccessEmail({

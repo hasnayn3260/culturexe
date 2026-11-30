@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import {
   BarChart3,
   Blocks,
+  Bug,
   Building2,
   ChevronUp,
   ChevronsUpDown,
@@ -54,6 +55,7 @@ export type ConsultantScreen =
   | 'organisations'
   | 'clients'
   | 'news-updates'
+  | 'issues'
   | 'profile'
   | 'settings'
 
@@ -109,6 +111,7 @@ const NAVIGATION_GROUPS = [
     items: [
       { key: 'organisations', label: 'Organisations', icon: Building2 },
       { key: 'clients', label: 'Clients', icon: UsersRound },
+      { key: 'issues', label: 'Reported Issues', icon: Bug },
       {
         key: 'client-portal-preview',
         label: 'Client Portal Preview',

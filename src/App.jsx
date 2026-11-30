@@ -19,6 +19,7 @@ import ChangeTemporaryPassword from './pages/ChangeTemporaryPassword'
 import ConsultantPortal from './portals/ConsultantPortal'
 import ClientPortal     from './features/client/pages/ClientPortal'
 import HowToGuide      from './pages/HowToGuide'
+import BugReportProvider from './features/bug-reporting/components/BugReportProvider'
 
 export default function App() {
   return (
@@ -64,6 +65,7 @@ export default function App() {
               <Route path="/change-temporary-password" element={<ChangeTemporaryPassword />} />
               <Route path="/how-to-guide" element={<HowToGuide />} />
               </Routes>
+              <BugReportProvider />
             </BrowserRouter>
           </TooltipProvider>
         </ToastProvider>

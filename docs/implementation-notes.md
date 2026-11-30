@@ -13,6 +13,12 @@
 - Project planning and strategy management already belong to another product. Implementing the same capability in CultureXe would duplicate product functionality and development effort.
 - Treat CXW-25 as out of scope when planning or recommending the next CultureXe work item unless the user explicitly reverses this decision.
 
+## Backlog sequencing
+
+- Defer CXW-17, AI-Powered Analysis, until the end of the current CultureXe
+  backlog. Do not recommend or start it as the next task unless the user
+  explicitly brings it forward again.
+
 ## CXW-24 checkpoint — 27 November 2026
 
 Work completed before the temporary deviation:
@@ -162,3 +168,29 @@ Resume point:
   covering table/function existence, fixed security settings, anonymous denial,
   assignment/super-admin preview scope, published-only client output and
   exclusion of raw answer/identity fields.
+
+## CXW-22 issue reporting — 30 November 2026
+
+- Added authenticated page-issue reporting from a persistent top-bar button
+  and the application context menu. Holding Shift while right-clicking retains
+  the browser's native context menu.
+- Reports capture safe route, release, browser, device, viewport, selected UI
+  element and recent support-code context. Survey answers and typed page content
+  are deliberately excluded.
+- Added private diagnostic attachments with a maximum of three files, 5 MB per
+  file and 10 MB combined. Supported formats are common images, PDF, plain text,
+  CSV and JSON.
+- Added Configuration → Reported Issues for super-admin triage, including
+  counts, filters, report details, private attachment links, support notes and
+  reported, investigating, resolved, closed and duplicate workflows.
+- Initial receipt and subsequent status emails use the Postmark template aliases
+  `bug-report-receipt` and `bug-report-status`. The detailed support notification
+  is generated server-side so its structured diagnostic payload and attachments
+  are not constrained by a template.
+- Report persistence is not rolled back when Postmark delivery is delayed. The
+  failed email is recorded in the immutable event history and the interface
+  gives staff or the reporter a clear delivery warning.
+- Migration `20261130103000_bug_reporting.sql` was applied. All seven checks in
+  `validate_bug_reporting.sql` passed with `issue_count = 0`, covering table and
+  bucket configuration, generated report numbers, constrained states and
+  duplicate links, RLS, authenticated-only access and owner/staff read scope.

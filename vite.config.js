@@ -25,6 +25,7 @@ function appVersionPlugin(version) {
 function localApiPlugin() {
   const routes = new Map([
     ['/api/organisations', '/api/organisations/index.ts'],
+    ['/api/bug-reports', '/api/bug-reports/index.ts'],
     ['/api/users', '/api/users/index.ts'],
     ['/api/users/import', '/api/users/import.ts'],
     ['/api/surveys', '/api/surveys/index.ts'],

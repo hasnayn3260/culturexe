@@ -26,3 +26,17 @@ modules into the browser application under `src/`.
 Supabase Edge Functions remain under `supabase/functions/`. Before adding a new
 backend operation, choose one runtime for that complete operation; do not split
 the same workflow between a Vercel function and a Supabase Edge Function.
+
+The issue-reporting route at `/api/bug-reports` also expects these server-only
+variables in Vercel:
+
+```text
+POSTMARK_BUG_RECEIPT_TEMPLATE_ALIAS=bug-report-receipt
+POSTMARK_BUG_STATUS_TEMPLATE_ALIAS=bug-report-status
+POSTMARK_FROM_SUPPORT=support@culturexe.com
+BUG_REPORT_TO_EMAIL=support@culturexe.com
+```
+
+It uses the existing `POSTMARK_SERVER_TOKEN`, Supabase service credentials and
+optional `POSTMARK_STREAM_SUPPORT`. None of these values belong in `VITE_*`
+variables or browser code.
