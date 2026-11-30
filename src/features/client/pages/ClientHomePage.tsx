@@ -24,6 +24,7 @@ type ClientHomePageProps = {
   cultureScoreError: string | null
   unreadNewsCount: number
   latestNewsUpdate: NewsUpdate | null
+  previewMode?: boolean
 }
 
 const DAY_MS = 86_400_000
@@ -55,6 +56,7 @@ export default function ClientHomePage({
   cultureScoreError,
   unreadNewsCount,
   latestNewsUpdate,
+  previewMode = false,
 }: ClientHomePageProps) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -101,7 +103,9 @@ export default function ClientHomePage({
           Welcome back, {displayName}
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-white/65">
-          View your current survey, see what is coming next and keep track of your participation.
+          {previewMode
+            ? 'Audit this organisation’s client experience. Survey interaction is disabled in preview mode.'
+            : 'View your current survey, see what is coming next and keep track of your participation.'}
         </p>
       </section>
 
@@ -121,7 +125,7 @@ export default function ClientHomePage({
         <Card className="border-[#DCE5EF] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
           <CardContent className="flex items-start gap-4 p-5">
             <div className="relative flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF5E8] text-[#B87524]"><Bell className="size-5" />{unreadNewsCount > 0 && <span className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-white bg-[#E8563A]" />}</div>
-            <div><div className="text-3xl font-extrabold text-[#0D1F3C]">{unreadNewsCount}</div><div className="mt-1 text-sm font-bold text-[#526A88]">New updates</div><p className="mt-1 line-clamp-1 text-xs leading-5 text-[#8A9BB0]">{latestNewsUpdate?.title || 'No announcements published'}</p></div>
+            <div><div className="text-3xl font-extrabold text-[#0D1F3C]">{unreadNewsCount}</div><div className="mt-1 text-sm font-bold text-[#526A88]">{previewMode ? 'Published updates' : 'New updates'}</div><p className="mt-1 line-clamp-1 text-xs leading-5 text-[#8A9BB0]">{latestNewsUpdate?.title || 'No announcements published'}</p></div>
           </CardContent>
         </Card>
       </section>
@@ -199,11 +203,11 @@ export default function ClientHomePage({
               <div>
                 <div className="text-xs font-bold tracking-[0.12em] text-[#07877B] uppercase">Open now</div>
                 <h2 className="mt-1 text-xl font-extrabold text-[#0D1F3C]">{liveSurvey.title || 'Current survey'}</h2>
-                <p className="mt-1 text-sm text-[#6D819A]">Your survey is ready for you to complete.</p>
+                <p className="mt-1 text-sm text-[#6D819A]">{previewMode ? 'Open the read-only survey preview.' : 'Your survey is ready for you to complete.'}</p>
               </div>
             </div>
             <Button onClick={() => onOpenSurvey(liveSurvey.id)} className="bg-[#1BBFB0] font-bold text-white hover:bg-[#16AFA1]">
-              Open survey <ArrowRight />
+              {previewMode ? 'Review survey' : 'Open survey'} <ArrowRight />
             </Button>
           </CardContent>
         </Card>
@@ -266,8 +270,8 @@ export default function ClientHomePage({
         <Card className="border-[#DFE6EE] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
           <CardContent className="py-14 text-center">
             <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-[#EEF5FB] text-[#2A78B5]"><ClipboardList /></div>
-            <h2 className="mt-4 text-lg font-extrabold text-[#0D1F3C]">No surveys assigned</h2>
-            <p className="mt-2 text-sm text-[#7A8DA5]">Surveys you are invited or added to will appear here.</p>
+            <h2 className="mt-4 text-lg font-extrabold text-[#0D1F3C]">{previewMode ? 'No surveys for this organisation' : 'No surveys assigned'}</h2>
+            <p className="mt-2 text-sm text-[#7A8DA5]">{previewMode ? 'Choose another organisation or create a survey for this organisation.' : 'Surveys you are invited or added to will appear here.'}</p>
           </CardContent>
         </Card>
       )}

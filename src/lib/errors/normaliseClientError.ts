@@ -45,7 +45,9 @@ export function normaliseClientError(
     status,
   })
   const shouldUseContextualFallback = (
-    classified.code === 'CXE-SRV-001' || classified.code === 'CXE-UNK-001'
+    classified.code === 'CXE-SRV-001' ||
+    classified.code === 'CXE-SRV-002' ||
+    classified.code === 'CXE-UNK-001'
   ) && classified.technicalMessage !== classified.message
     && fallback.trim().length > 0
   const normalised = shouldUseContextualFallback

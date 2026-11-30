@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../hooks/useAuth'
 import { useClientSurvey } from '../hooks/useClientSurvey'
 import { useClientCultureScoreHistory } from '../hooks/useClientCultureScoreHistory'
 import { useClientNewsUpdates } from '../../news/hooks/useClientNewsUpdates'
+import { useNewsOrganisations } from '../../news/hooks/useNewsOrganisations'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '../../../components/ui/sidebar'
 import {
   Select,
@@ -293,22 +294,43 @@ function QuestionInput({ q, value, onChange, respondentToken, showError }) {
 
 export default function ClientPortal() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { user, profile, role } = useAuth()
+  const isReadOnlyPreview = searchParams.get('preview') === '1' &&
+    (role === 'superadmin' || role === 'super_admin')
+  const previewOrganisations = useNewsOrganisations(isReadOnlyPreview)
+  const requestedPreviewOrganisationId = searchParams.get('organisationId')
+  const previewOrganisation = previewOrganisations.find(
+    organisation => organisation.id === requestedPreviewOrganisationId,
+  ) || previewOrganisations[0] || null
+  const effectiveOrganisationId = isReadOnlyPreview
+    ? previewOrganisation?.id || null
+    : profile?.org_id
   const [screen,      setScreen]      = useState('home')
   const [selectedSurveyId, setSelectedSurveyId] = useState(null)
-  const { survey, availableSurveys, questions, respondent, existingResponse, loading, error, saveDraft, markStarted, submitResponse } = useClientSurvey(user?.email, user?.id, profile?.org_id, selectedSurveyId, screen === 'survey')
+  const { survey, availableSurveys, questions, respondent, existingResponse, loading, error, saveDraft, markStarted, submitResponse } = useClientSurvey(
+    user?.email,
+    user?.id,
+    effectiveOrganisationId,
+    selectedSurveyId,
+    screen === 'survey' && !isReadOnlyPreview,
+    isReadOnlyPreview,
+  )
   const {
     history: cultureScoreHistory,
     loading: cultureScoreLoading,
     error: cultureScoreError,
-  } = useClientCultureScoreHistory(Boolean(user?.id && profile?.org_id))
+  } = useClientCultureScoreHistory(
+    Boolean(user?.id && effectiveOrganisationId),
+    isReadOnlyPreview ? effectiveOrganisationId : null,
+  )
   const {
     updates: newsUpdates,
     unreadCount: unreadNewsCount,
     loading: newsLoading,
     error: newsError,
     markViewed: markNewsViewed,
-  } = useClientNewsUpdates(user?.id, profile?.org_id)
+  } = useClientNewsUpdates(user?.id, effectiveOrganisationId)
 
   const [answers,     setAnswers]     = useState({})
   const [page,        setPage]        = useState(0)
@@ -322,6 +344,11 @@ export default function ClientPortal() {
   const [profileOrganisationName, setProfileOrganisationName] = useState(null)
   const [profileManagerOptions, setProfileManagerOptions] = useState([])
   const autoSaveTimer = useRef(null)
+
+  useEffect(() => {
+    setSelectedSurveyId(null)
+    setScreen('home')
+  }, [effectiveOrganisationId])
 
   const countdown = useCountdown(survey?.live_end)
   const timer     = formatCountdown(countdown)
@@ -375,9 +402,10 @@ export default function ClientPortal() {
   // Record the first open immediately. Saving an answer later must never reset
   // this timestamp because it is the start of the elapsed completion window.
   useEffect(() => {
+    if (isReadOnlyPreview) return
     if (screen !== 'survey' || !isLive || !respondent || respondent.started_at || existingResponse) return
     markStarted().catch(() => {})
-  }, [existingResponse, isLive, markStarted, respondent, screen])
+  }, [existingResponse, isLive, isReadOnlyPreview, markStarted, respondent, screen])
 
   // Seed answers from existing response or draft
   useEffect(() => {
@@ -390,6 +418,7 @@ export default function ClientPortal() {
 
   // Auto-save draft 1.5s after last change
   const triggerAutoSave = useCallback((ans) => {
+    if (isReadOnlyPreview) return
     if (!respondent || !isLive) return
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
     autoSaveTimer.current = setTimeout(async () => {
@@ -397,9 +426,10 @@ export default function ClientPortal() {
       try { await saveDraft(ans); setSaveState('saved'); setTimeout(() => setSaveState('idle'), 2500) }
       catch { setSaveState('error') }
     }, 1500)
-  }, [respondent, isLive, saveDraft])
+  }, [isReadOnlyPreview, respondent, isLive, saveDraft])
 
   function handleAnswer(qId, val) {
+    if (isReadOnlyPreview) return
     setAnswers(prev => { const next = { ...prev, [qId]: val }; triggerAutoSave(next); return next })
   }
 
@@ -444,13 +474,27 @@ export default function ClientPortal() {
   }
 
   function handleNext() {
+    if (isReadOnlyPreview) {
+      setPage(p => p + 1)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
     if (!sectionDone) { setTriedNext(true); window.scrollTo({ top: 0, behavior: 'smooth' }); return }
     setTriedNext(false)
     setPage(p => p + 1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const displayName = profile?.full_name?.split(' ')[0] || 'there'
+  const displayName = isReadOnlyPreview
+    ? previewOrganisation?.name || 'organisation'
+    : profile?.full_name?.split(' ')[0] || 'there'
+
+  function selectPreviewOrganisation(organisationId) {
+    const next = new URLSearchParams(searchParams)
+    next.set('preview', '1')
+    next.set('organisationId', organisationId)
+    setSearchParams(next)
+  }
 
   const cardStyle = { background: 'white', borderRadius: 16, padding: '28px', boxShadow: '0 2px 16px rgba(0,0,0,0.05)', marginBottom: 20 }
 
@@ -488,7 +532,7 @@ export default function ClientPortal() {
         <ClientSidebar
           screen={screen === 'profile' ? 'profile' : screen === 'active-surveys' ? 'active-surveys' : screen === 'news-updates' ? 'news-updates' : 'home'}
           onScreenChange={(nextScreen) => setScreen(nextScreen)}
-          unreadNewsCount={unreadNewsCount}
+          unreadNewsCount={isReadOnlyPreview ? 0 : unreadNewsCount}
         />
         <SidebarInset className="consultant-main bg-[var(--bg)]">
           <div className="consultant-topbar">
@@ -497,6 +541,24 @@ export default function ClientPortal() {
               <div className="shrink-0 text-lg font-extrabold text-[#0D1F3C]">
                 {screen === 'profile' ? 'My Profile' : screen === 'active-surveys' ? 'Active Surveys' : screen === 'news-updates' ? 'News & Updates' : screen === 'survey' ? 'Survey' : screen === 'complete' ? 'Survey complete' : 'Home'}
               </div>
+              {isReadOnlyPreview && previewOrganisations.length > 0 && (
+                <div className="hidden min-w-0 border-l border-[#E8EFF5] pl-3 md:block md:w-[260px]">
+                  <Select value={previewOrganisation?.id || null} onValueChange={selectPreviewOrganisation}>
+                    <SelectTrigger aria-label="Preview organisation" className="h-10 w-full border-[#DCE4EE] bg-white text-[#0D1F3C] shadow-none">
+                      <SelectValue placeholder="Select organisation">
+                        {(value) => previewOrganisations.find((item) => item.id === value)?.name || 'Select organisation'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {previewOrganisations.map((organisation) => (
+                        <SelectItem key={organisation.id} value={organisation.id}>
+                          {organisation.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               {availableSurveys.length > 0 && (
                 <div className="hidden min-w-0 border-l border-[#E8EFF5] pl-3 sm:block sm:w-[320px]">
                   <Select value={survey?.id || null} onValueChange={switchSurvey}>
@@ -525,9 +587,9 @@ export default function ClientPortal() {
               )}
             </div>
             <div className="flex items-center gap-3">
-              {role && role !== 'client' && (
+              {isReadOnlyPreview && (
                 <>
-                  <span className="hidden rounded-lg border border-[#1BBFB0]/25 bg-[#F0FAFA] px-3 py-1.5 text-xs font-bold text-[#0A8A7E] md:inline">Client Portal Preview</span>
+                  <span className="hidden rounded-lg border border-[#1BBFB0]/25 bg-[#F0FAFA] px-3 py-1.5 text-xs font-bold text-[#0A8A7E] lg:inline">Read-only preview</span>
                   <button type="button" onClick={() => navigate('/app')} className="rounded-lg border border-[#E0E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#1A2E44]">Back to consultant portal</button>
                 </>
               )}
@@ -541,6 +603,12 @@ export default function ClientPortal() {
 
           <div className="consultant-content">
 
+        {isReadOnlyPreview && (
+          <div className="mb-5 rounded-xl border border-[#A9E1DB] bg-[#F0FAF8] px-4 py-3 text-sm font-semibold text-[#087C72]">
+            Read-only super-admin preview for {previewOrganisation?.name || 'the selected organisation'}. Answers, uploads, drafts, access events and submissions are disabled.
+          </div>
+        )}
+
         {/* ════════ HOME ════════ */}
         {screen === 'home' && (
           <ClientHomePage
@@ -550,8 +618,9 @@ export default function ClientPortal() {
             cultureScoreHistory={cultureScoreHistory}
             cultureScoreLoading={cultureScoreLoading}
             cultureScoreError={cultureScoreError}
-            unreadNewsCount={unreadNewsCount}
+            unreadNewsCount={isReadOnlyPreview ? newsUpdates.length : unreadNewsCount}
             latestNewsUpdate={newsUpdates[0] || null}
+            previewMode={isReadOnlyPreview}
           />
         )}
 
@@ -560,6 +629,7 @@ export default function ClientPortal() {
           <ClientActiveSurveysPage
             surveys={availableSurveys}
             onOpenSurvey={openSurvey}
+            previewMode={isReadOnlyPreview}
           />
         )}
 
@@ -569,7 +639,8 @@ export default function ClientPortal() {
             updates={newsUpdates}
             loading={newsLoading}
             error={newsError}
-            onView={markNewsViewed}
+            onView={isReadOnlyPreview ? () => {} : markNewsViewed}
+            previewMode={isReadOnlyPreview}
           />
         )}
 
@@ -637,7 +708,7 @@ export default function ClientPortal() {
             )}
 
             {/* Survey not live */}
-            {survey && !isLive && (
+            {survey && !isLive && !isReadOnlyPreview && (
               <div style={cardStyle}>
                 <div style={{ textAlign: 'center', padding: '32px 0' }}>
                   <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>{isClosed ? <IconCheck /> : <IconClock />}</div>
@@ -657,7 +728,7 @@ export default function ClientPortal() {
             )}
 
             {/* ── WELCOME PAGE ── */}
-            {isLive && showWelcome && (
+            {(isLive || isReadOnlyPreview) && showWelcome && (
               <>
                 {/* Hero */}
                 <div style={{ background: 'linear-gradient(145deg, #071E1A 0%, #0A3A34 45%, #0A5A4A 100%)', borderRadius: 16, padding: '44px 36px 40px', marginBottom: 16, color: 'white', position: 'relative', overflow: 'hidden' }}>
@@ -718,27 +789,27 @@ export default function ClientPortal() {
 
                   <button onClick={() => setShowWelcome(false)}
                     style={{ width: '100%', padding: '15px', borderRadius: 12, border: 'none', background: 'linear-gradient(135deg, #1BBFB0 0%, #0A8A7E 100%)', color: 'white', fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit', letterSpacing: '0.2px', boxShadow: '0 4px 16px rgba(27,191,176,0.35)' }}>
-                    Begin Survey
+                    {isReadOnlyPreview ? 'Review survey questions' : 'Begin Survey'}
                   </button>
                   <div style={{ textAlign: 'center', marginTop: 12, fontSize: 12, color: '#B0C0CC' }}>
-                    Your responses are saved securely to your account
+                    {isReadOnlyPreview ? 'Preview activity is not recorded as participation' : 'Your responses are saved securely to your account'}
                   </div>
                 </div>
               </>
             )}
 
             {/* ── ACTIVE SURVEY ── */}
-            {isLive && !showWelcome && (
+            {(isLive || isReadOnlyPreview) && !showWelcome && (
               <>
                 {/* Status banner */}
                 <div style={{ ...cardStyle, background: 'linear-gradient(135deg, #0A4A44 0%, #0A6B5E 100%)', color: 'white', padding: '22px 26px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
                     <div>
                       <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '1.2px', color: 'rgba(255,255,255,0.5)', marginBottom: 4 }}>
-                        {submitted ? 'Response recorded — update anytime before close' : respondent?.draft_saved_at ? 'Draft saved — not yet submitted' : 'Not yet submitted'}
+                        {isReadOnlyPreview ? 'Super-admin audit view' : submitted ? 'Response recorded — update anytime before close' : respondent?.draft_saved_at ? 'Draft saved — not yet submitted' : 'Not yet submitted'}
                       </div>
                       <div style={{ fontWeight: 700, fontSize: 18 }}>
-                        {submitted ? '✓ Response submitted' : `${answered} of ${totalQ} answered`}
+                        {isReadOnlyPreview ? `${totalQ} questions · interaction disabled` : submitted ? '✓ Response submitted' : `${answered} of ${totalQ} answered`}
                       </div>
                     </div>
                     {timer && !timer.expired && (
@@ -748,7 +819,7 @@ export default function ClientPortal() {
                       </div>
                     )}
                   </div>
-                  {!submitted && totalQ > 0 && (
+                  {!isReadOnlyPreview && !submitted && totalQ > 0 && (
                     <div style={{ marginTop: 14 }}>
                       <div style={{ height: 5, background: 'rgba(255,255,255,0.15)', borderRadius: 3, overflow: 'hidden' }}>
                         <div style={{ height: '100%', width: `${progress}%`, background: '#1BBFB0', borderRadius: 3, transition: 'width 0.35s' }} />
@@ -784,7 +855,7 @@ export default function ClientPortal() {
                 )}
 
                 {/* Section incomplete warning */}
-                {triedNext && !sectionDone && (
+                {!isReadOnlyPreview && triedNext && !sectionDone && (
                   <div style={{ padding: '13px 16px', background: '#FDE8E3', border: '1px solid rgba(232,86,58,0.25)', borderRadius: 10, marginBottom: 16, fontSize: 13.5, color: '#C0392B', display: 'flex', alignItems: 'center', gap: 8 }}>
                     <span style={{ flexShrink: 0 }}>⚠</span>
                     <span>Please answer all questions in this section before continuing.</span>
@@ -804,6 +875,7 @@ export default function ClientPortal() {
                     </div>
                   )}
 
+                  <fieldset disabled={isReadOnlyPreview} style={{ border: 0, margin: 0, minWidth: 0, padding: 0 }}>
                   {currentPage.qs.map((q, qi) => {
                     const qAnswered = isAnswered(q, answers[q.id])
                     const required  = isRequired(q)
@@ -821,6 +893,7 @@ export default function ClientPortal() {
                       </div>
                     )
                   })}
+                  </fieldset>
                 </div>
 
                 {submitErr && (
@@ -843,15 +916,21 @@ export default function ClientPortal() {
                   </button>
 
                   <div style={{ display: 'flex', gap: 10 }}>
-                    <button onClick={handleSaveDraft} disabled={saveState === 'saving'}
-                      style={{ padding: '12px 20px', borderRadius: 10, border: '1.5px solid #1BBFB0', background: 'white', color: '#0A8A7E', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
-                      Save Progress
-                    </button>
+                    {!isReadOnlyPreview && (
+                      <button onClick={handleSaveDraft} disabled={saveState === 'saving'}
+                        style={{ padding: '12px 20px', borderRadius: 10, border: '1.5px solid #1BBFB0', background: 'white', color: '#0A8A7E', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+                        Save Progress
+                      </button>
+                    )}
                     {!isLastPage ? (
                       <button onClick={handleNext}
                         style={{ padding: '12px 24px', borderRadius: 10, border: 'none', background: '#1BBFB0', color: 'white', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' }}>
                         Next →
                       </button>
+                    ) : isReadOnlyPreview ? (
+                      <div style={{ padding: '12px 20px', borderRadius: 10, border: '1.5px solid #A9E1DB', background: '#F0FAF8', color: '#087C72', fontSize: 14, fontWeight: 700 }}>
+                        End of read-only preview
+                      </div>
                     ) : (
                       <button
                         onClick={() => {
@@ -873,7 +952,7 @@ export default function ClientPortal() {
                   </div>
                 </div>
 
-                {!allAnswered && isLastPage && (
+                {!isReadOnlyPreview && !allAnswered && isLastPage && (
                   <div style={{ textAlign: 'right', marginTop: 10, fontSize: 12, color: '#A0B0C0' }}>
                     {totalQ - answered} missing response{totalQ - answered !== 1 ? 's' : ''}
                   </div>
@@ -885,7 +964,7 @@ export default function ClientPortal() {
       </div>
 
       {/* Incomplete-submission modal — blocks submitting with missing responses */}
-      {showIncomplete && (
+      {!isReadOnlyPreview && showIncomplete && (
         <div
           onClick={() => setShowIncomplete(false)}
           style={{ position: 'fixed', inset: 0, background: 'rgba(7,30,26,0.55)', backdropFilter: 'blur(2px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}

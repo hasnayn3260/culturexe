@@ -19,7 +19,10 @@ type CultureScoreRow = {
   response_count: number
 }
 
-export function useClientCultureScoreHistory(enabled = true) {
+export function useClientCultureScoreHistory(
+  enabled = true,
+  previewOrganisationId?: string | null,
+) {
   const [history, setHistory] = useState<ClientCultureScore[]>([])
   const [loading, setLoading] = useState(enabled)
   const [error, setError] = useState<string | null>(null)
@@ -34,13 +37,18 @@ export function useClientCultureScoreHistory(enabled = true) {
 
     setLoading(true)
     setError(null)
-    const { data, error: historyError } = await supabase.rpc(
-      'list_my_culture_score_history',
-    )
+    const { data, error: historyError } = previewOrganisationId
+      ? await supabase.rpc('list_organisation_culture_score_history', {
+        p_organisation_id: previewOrganisationId,
+      })
+      : await supabase.rpc('list_my_culture_score_history')
 
     if (historyError) {
       setHistory([])
-      setError(reportClientError(historyError, 'Culture score history could not be loaded.'))
+      setError(reportClientError(
+        historyError,
+        'Culture score history is temporarily unavailable. Contact support with the reference below.',
+      ))
     } else {
       setHistory(((data || []) as CultureScoreRow[]).map((row) => ({
         surveyId: row.survey_id,
@@ -51,7 +59,7 @@ export function useClientCultureScoreHistory(enabled = true) {
       })))
     }
     setLoading(false)
-  }, [enabled])
+  }, [enabled, previewOrganisationId])
 
   useEffect(() => {
     void refetch()

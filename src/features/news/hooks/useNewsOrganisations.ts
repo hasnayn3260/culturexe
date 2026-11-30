@@ -9,10 +9,14 @@ export type NewsOrganisation = {
   status: string
 }
 
-export function useNewsOrganisations() {
+export function useNewsOrganisations(enabled = true) {
   const [organisations, setOrganisations] = useState<NewsOrganisation[]>([])
 
   useEffect(() => {
+    if (!enabled) {
+      setOrganisations([])
+      return
+    }
     let active = true
 
     async function load() {
@@ -35,7 +39,7 @@ export function useNewsOrganisations() {
 
     void load()
     return () => { active = false }
-  }, [])
+  }, [enabled])
 
   return organisations
 }

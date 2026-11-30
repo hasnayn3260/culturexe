@@ -106,3 +106,31 @@ Resume point:
   the toast while retaining the stable error code and support reference. Known
   mapped errors, such as duplicate phone numbers, keep their specific safe
   message rather than being replaced by a generic workflow fallback.
+- PGRST, Auth and missing-relation error codes are treated as technical even when
+  their message text lacks a technical keyword. Schema-cache and RPC names are
+  therefore never exposed in user-facing toasts.
+- Missing backend functions (`PGRST202`) use the dedicated `CXE-SRV-002` code and
+  an actionable workflow-specific message telling the user to contact support
+  with the reference, rather than a generic server-error message.
+
+## Super-admin client preview — 30 November 2026
+
+- Client Portal Preview now carries the selected global organisation into the
+  preview and provides its own organisation selector for super admins.
+- Preview mode loads the selected organisation's survey definitions directly;
+  it does not require or create a respondent assignment.
+- Preview is strictly read-only: respondent linking, access tracking, answers,
+  uploads, draft saves, read receipts and survey submissions are disabled.
+- Real client accounts retain assignment-only survey visibility and normal
+  submission behaviour. Their organisation boundary was not relaxed.
+- Added aggregate-only RPC
+  `list_organisation_culture_score_history(uuid)` for the selected preview
+  organisation. It is restricted to super admins and returns no raw answers or
+  respondent identity fields.
+- Migration `20261130100000_superadmin_client_preview.sql` was applied. All five
+  checks in `validate_superadmin_client_preview.sql` passed with
+  `issue_count = 0`, covering function existence, super-admin and organisation
+  scope, fixed security settings, anonymous denial and aggregate-only output.
+- Dummy/test submissions were deliberately not added because they would distort
+  completion, reminder, quality and analytics data. Any future test-submission
+  facility should use isolated synthetic data or an explicit sandbox flag.

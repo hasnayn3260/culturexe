@@ -17,6 +17,7 @@ export const ERROR_CATALOG = {
   'CXE-NET-001': 'The service could not be reached. Check your connection and try again.',
   'CXE-RATE-001': 'Too many requests were made. Wait a moment and try again.',
   'CXE-SRV-001': 'Something went wrong while processing your request.',
+  'CXE-SRV-002': 'A required service feature is unavailable. Contact support with the reference below.',
   'CXE-UNK-001': 'Something went wrong. Please try again.',
   CX001: 'This survey link is incomplete. Please reopen the link from your email.',
   CX002: 'Your progress could not be saved because the answer data is invalid.',
@@ -76,6 +77,7 @@ export function classifyError(input: {
   else if (/\bfile\b|\bfiles\b|\bupload(?:ed|ing|s)?\b/.test(lower)) code = 'CXE-FILE-001'
   else if (sourceCode === '23505') code = 'CXE-DATA-002'
   else if (sourceCode === '23503' || sourceCode === '23514') code = 'CXE-VAL-001'
+  else if (sourceCode === 'PGRST202') code = 'CXE-SRV-002'
   else if (/^(?:PGRST|AUTH)/i.test(sourceCode) || sourceCode === '42P01') code = 'CXE-SRV-001'
   else if (status === 401) code = /expired|session/.test(lower) ? 'CXE-AUTH-002' : 'CXE-AUTH-001'
   else if (status === 403) code = 'CXE-AUTH-003'
@@ -89,8 +91,13 @@ export function classifyError(input: {
   else if (technicalMessage) code = 'CXE-VAL-001'
   else code = 'CXE-UNK-001'
 
+  const sourceCodeIsTechnical = /^(?:PGRST|AUTH)/i.test(sourceCode) || sourceCode === '42P01'
   const mayUseOriginalMessage = (status === null || (status >= 400 && status < 500)) &&
-    technicalMessage.length > 0 && !TECHNICAL_MESSAGE_PATTERN.test(technicalMessage)
+    technicalMessage.length > 0 &&
+    code !== 'CXE-SRV-001' &&
+    code !== 'CXE-SRV-002' &&
+    !sourceCodeIsTechnical &&
+    !TECHNICAL_MESSAGE_PATTERN.test(technicalMessage)
 
   return {
     code,

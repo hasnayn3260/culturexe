@@ -22,6 +22,7 @@ type ClientAssignedSurvey = {
 type ClientActiveSurveysPageProps = {
   surveys: ClientAssignedSurvey[]
   onOpenSurvey: (surveyId: string) => void
+  previewMode?: boolean
 }
 
 function formatDateTime(value?: string | null): string {
@@ -39,6 +40,7 @@ function formatDateTime(value?: string | null): string {
 export default function ClientActiveSurveysPage({
   surveys,
   onOpenSurvey,
+  previewMode = false,
 }: ClientActiveSurveysPageProps) {
   const orderedSurveys = useMemo(() => [...surveys].sort((left, right) => {
     const statusOrder = { live: 0, scheduled: 1, draft: 2, closed: 3 }
@@ -55,7 +57,9 @@ export default function ClientActiveSurveysPage({
         <p className="text-xs font-bold tracking-[0.16em] text-[#0A8A7E] uppercase">Participation</p>
         <h1 className="mt-2 text-3xl font-extrabold tracking-[-0.03em] text-[#0D1F3C]">Active surveys</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-[#6D819A]">
-          Only surveys you were added to or invited to are shown here.
+          {previewMode
+            ? 'Read-only survey definitions for the selected organisation.'
+            : 'Only surveys you were added to or invited to are shown here.'}
         </p>
       </section>
 
@@ -65,9 +69,9 @@ export default function ClientActiveSurveysPage({
             <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-[#EEF5FB] text-[#2A78B5]">
               <ClipboardList />
             </div>
-            <h2 className="mt-4 text-lg font-extrabold text-[#0D1F3C]">No surveys assigned</h2>
+            <h2 className="mt-4 text-lg font-extrabold text-[#0D1F3C]">{previewMode ? 'No surveys for this organisation' : 'No surveys assigned'}</h2>
             <p className="mt-2 text-sm text-[#7A8DA5]">
-              A survey will appear after you are added or invited.
+              {previewMode ? 'Choose another organisation or create its first survey.' : 'A survey will appear after you are added or invited.'}
             </p>
           </CardContent>
         </Card>
@@ -118,7 +122,7 @@ export default function ClientActiveSurveysPage({
                       onClick={() => onOpenSurvey(survey.id)}
                       className="w-full bg-[#1BBFB0] font-bold text-white hover:bg-[#16AFA1]"
                     >
-                      {completed ? 'View survey status' : lifecycle === 'live' ? started ? 'Continue survey' : 'Open survey' : 'View schedule'}
+                      {previewMode ? 'Review survey' : completed ? 'View survey status' : lifecycle === 'live' ? started ? 'Continue survey' : 'Open survey' : 'View schedule'}
                       <ArrowRight />
                     </Button>
                   </div>

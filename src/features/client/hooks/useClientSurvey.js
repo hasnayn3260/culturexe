@@ -14,7 +14,14 @@ function calcTiming(submittedAt, liveStart, liveEnd) {
   return 'on_time'
 }
 
-export function useClientSurvey(userEmail, userId, orgId, selectedSurveyId, trackAccess = true) {
+export function useClientSurvey(
+  userEmail,
+  userId,
+  orgId,
+  selectedSurveyId,
+  trackAccess = true,
+  readOnlyPreview = false,
+) {
   const accessIdRef = useRef(createSurveyAccessId())
   const [survey,           setSurvey]           = useState(null)
   const [questions,        setQuestions]        = useState([])
@@ -25,7 +32,7 @@ export function useClientSurvey(userEmail, userId, orgId, selectedSurveyId, trac
   const [error,            setError]            = useState(null)
 
   const load = useCallback(async () => {
-    if (!userEmail || !orgId) {
+    if (!orgId || (!readOnlyPreview && !userEmail)) {
       setSurvey(null)
       setQuestions([])
       setRespondent(null)
@@ -42,6 +49,35 @@ export function useClientSurvey(userEmail, userId, orgId, selectedSurveyId, trac
     setRespondent(null)
     setExistingResponse(null)
     try {
+      if (readOnlyPreview) {
+        const { data: surveyRows, error: previewSurveyError } = await supabase
+          .from('survey')
+          .select('*')
+          .eq('org_id', orgId)
+          .order('created_at', { ascending: false })
+        if (previewSurveyError) throw previewSurveyError
+
+        const previewSurveys = (surveyRows || []).map((item) => ({
+          ...item,
+          clientRespondent: null,
+        }))
+        setAvailableSurveys(previewSurveys)
+        const previewSurvey = previewSurveys.find(({ id }) => id === selectedSurveyId) ||
+          previewSurveys.find((item) => isSurveyAcceptingResponses(item)) ||
+          previewSurveys[0] || null
+        setSurvey(previewSurvey)
+        if (!previewSurvey) return
+
+        const { data: previewQuestions, error: previewQuestionError } = await supabase
+          .from('survey_questions')
+          .select('*')
+          .eq('survey_id', previewSurvey.id)
+          .order('order_num')
+        if (previewQuestionError) throw previewQuestionError
+        setQuestions(previewQuestions || [])
+        return
+      }
+
       const assignmentQueries = []
       if (userId) {
         assignmentQueries.push(
@@ -143,11 +179,12 @@ export function useClientSurvey(userEmail, userId, orgId, selectedSurveyId, trac
     } finally {
       setLoading(false)
     }
-  }, [userEmail, userId, orgId, selectedSurveyId, trackAccess])
+  }, [userEmail, userId, orgId, selectedSurveyId, trackAccess, readOnlyPreview])
 
   useEffect(() => { load() }, [load])
 
   async function saveDraft(answers) {
+    if (readOnlyPreview) throw new Error('Survey preview is read-only.')
     if (!respondent?.token) return
     const { data, error } = await supabase.rpc('save_survey_draft', {
       p_token: respondent.token,
@@ -165,6 +202,7 @@ export function useClientSurvey(userEmail, userId, orgId, selectedSurveyId, trac
   }
 
   const markStarted = useCallback(async () => {
+    if (readOnlyPreview) return
     if (!respondent?.token || respondent.started_at || existingResponse) return
     const { data, error: startError } = await supabase.rpc('start_survey_response', {
       p_token: respondent.token,
@@ -176,9 +214,10 @@ export function useClientSurvey(userEmail, userId, orgId, selectedSurveyId, trac
       ...current,
       started_at: started.started_at,
     } : current)
-  }, [existingResponse, respondent?.started_at, respondent?.token])
+  }, [existingResponse, readOnlyPreview, respondent?.started_at, respondent?.token])
 
   async function submitResponse(answers) {
+    if (readOnlyPreview) throw new Error('Survey preview is read-only and cannot be submitted.')
     if (!respondent || !survey) throw new Error('Unable to save your response — please refresh the page and try again.')
     if (!isSurveyAcceptingResponses(survey)) {
       throw new Error('This survey is closed and is no longer accepting responses.')
@@ -204,6 +243,7 @@ export function useClientSurvey(userEmail, userId, orgId, selectedSurveyId, trac
   }
 
   async function updateRespondentProfile(updates) {
+    if (readOnlyPreview) throw new Error('Survey preview is read-only.')
     if (!respondent) return
     const { data, error } = await supabase
       .from('survey_respondents').update(updates)

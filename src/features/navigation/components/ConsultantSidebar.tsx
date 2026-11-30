@@ -62,6 +62,7 @@ type ConsultantSidebarProps = {
   logo: ReactNode
   variant?: 'consultant' | 'client'
   navigationBadges?: Record<string, number>
+  clientPreviewOrganisationId?: string | null
 }
 
 type ConsultantAuth = {
@@ -157,6 +158,7 @@ export default function ConsultantSidebar({
   logo,
   variant = 'consultant',
   navigationBadges = {},
+  clientPreviewOrganisationId = null,
 }: ConsultantSidebarProps) {
   const { isMobile, state } = useSidebar()
   const auth = useAuth() as unknown as ConsultantAuth
@@ -174,6 +176,9 @@ export default function ConsultantSidebar({
   const isSuperAdmin = auth.role === 'superadmin' || auth.role === 'super_admin'
   const isCollapsed = state === 'collapsed' && !isMobile
   const navigationGroups = variant === 'client' ? CLIENT_NAVIGATION_GROUPS : NAVIGATION_GROUPS
+  const clientPreviewHref = clientPreviewOrganisationId
+    ? `/client?preview=1&organisationId=${encodeURIComponent(clientPreviewOrganisationId)}`
+    : '/client?preview=1'
 
   return (
     <>
@@ -267,7 +272,7 @@ export default function ConsultantSidebar({
                               onClick={() => {
                                 if (isExternalLink) {
                                   window.open(
-                                    item.href,
+                                    clientPreviewHref,
                                     '_blank',
                                     'noopener,noreferrer',
                                   )

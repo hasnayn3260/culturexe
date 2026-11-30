@@ -55,3 +55,17 @@ test('keeps registered user-friendly errors instead of replacing them with a fal
   assert.equal(error.code, 'CXE-DATA-004')
   assert.equal(error.message, 'duplicate phone number')
 })
+
+test('suppresses PostgREST schema-cache details and uses workflow context', () => {
+  const error = normaliseClientError({
+    message: 'Could not find the function public.list_organisation_culture_score_history in the schema cache',
+    code: 'PGRST202',
+  }, 'Culture score history is temporarily unavailable. Contact support with the reference below.')
+
+  assert.equal(error.code, 'CXE-SRV-002')
+  assert.equal(
+    error.message,
+    'Culture score history is temporarily unavailable. Contact support with the reference below.',
+  )
+  assert.doesNotMatch(userErrorMessage(error), /schema cache|list_organisation/i)
+})

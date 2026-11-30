@@ -18,6 +18,7 @@ type ClientNewsUpdatesPageProps = {
   loading: boolean
   error: string | null
   onView: (id: string) => Promise<void> | void
+  previewMode?: boolean
 }
 
 function formatPublished(value: string | null) {
@@ -33,12 +34,13 @@ export default function ClientNewsUpdatesPage({
   loading,
   error,
   onView,
+  previewMode = false,
 }: ClientNewsUpdatesPageProps) {
   const [selected, setSelected] = useState<NewsUpdate | null>(null)
 
   function openUpdate(update: NewsUpdate) {
     setSelected(update)
-    if (!update.viewedAt) void onView(update.id)
+    if (!previewMode && !update.viewedAt) void onView(update.id)
   }
 
   return (
@@ -79,7 +81,7 @@ export default function ClientNewsUpdatesPage({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-extrabold text-[#0D1F3C]">{update.title}</h2>
-                  {!update.viewedAt && <Badge className="border-0 bg-[#DDF7F4] text-[#087B71]">New</Badge>}
+                  {!previewMode && !update.viewedAt && <Badge className="border-0 bg-[#DDF7F4] text-[#087B71]">New</Badge>}
                 </div>
                 <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-[#667C96]">{update.summary}</p>
                 <div className="mt-3 flex items-center gap-1.5 text-xs font-medium text-[#8A9BB0]">

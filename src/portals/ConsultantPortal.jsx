@@ -2194,6 +2194,7 @@ export default function ConsultantPortal() {
           screen={screen}
           onScreenChange={changeScreen}
           logo={<span className="fluid-breathe"><CultureXeMark size={38} id="cp-logo" /></span>}
+          clientPreviewOrganisationId={organisationScope === ALL_ORGANISATIONS ? null : organisationScope}
         />
 
         {/* ── MAIN ────────────────────────────── */}
