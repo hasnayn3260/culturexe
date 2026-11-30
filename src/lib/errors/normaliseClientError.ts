@@ -38,12 +38,19 @@ export function normaliseClientError(
   const status = suppliedStatus ?? (
     typeof record?.status === 'number' ? record.status : undefined
   )
-  const normalised = classifyError({
+  const classified = classifyError({
     message: formattedMatch?.[1] ?? rawMessage,
     code: record?.code ?? formattedMatch?.[2],
     reference: record?.reference ?? formattedMatch?.[3],
     status,
   })
+  const shouldUseContextualFallback = (
+    classified.code === 'CXE-SRV-001' || classified.code === 'CXE-UNK-001'
+  ) && classified.technicalMessage !== classified.message
+    && fallback.trim().length > 0
+  const normalised = shouldUseContextualFallback
+    ? { ...classified, message: fallback.trim() }
+    : classified
 
   if (normalised.technicalMessage && normalised.message !== normalised.technicalMessage) {
     console.error(`[${normalised.reference}] ${normalised.code}`, error)

@@ -40,9 +40,18 @@ test('does not mistake profiles for a file-processing error', () => {
   const error = normaliseClientError({
     message: 'relation "profiles" does not exist',
     code: '42P01',
-  })
+  }, 'The news update could not be saved.')
 
   assert.equal(error.code, 'CXE-SRV-001')
-  assert.equal(error.message, 'Something went wrong while processing your request.')
+  assert.equal(error.message, 'The news update could not be saved.')
   assert.doesNotMatch(userErrorMessage(error), /relation|profiles/i)
+})
+
+test('keeps registered user-friendly errors instead of replacing them with a fallback', () => {
+  const error = normaliseClientError({
+    message: 'duplicate phone number',
+  }, 'The user could not be saved.')
+
+  assert.equal(error.code, 'CXE-DATA-004')
+  assert.equal(error.message, 'duplicate phone number')
 })

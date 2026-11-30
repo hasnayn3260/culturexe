@@ -97,8 +97,12 @@ Resume point:
   helpers contain search-path-dependent `profiles` references. Added forward-only
   repair `20261130092000_fix_news_profile_lookup.sql`; it makes both news
   functions query `public.profiles` directly while retaining their fixed empty
-  search paths and execution grants. Run it, then run
-  `validate_fix_news_profile_lookup.sql`; all three checks must pass.
+  search paths and execution grants. The repair was applied and all three checks
+  in `validate_fix_news_profile_lookup.sql` passed with `issue_count = 0`.
 - Tightened the shared file-error classifier so the word `profiles` cannot be
   mistaken for `file`. Missing-relation SQL errors are now suppressed as
   `CXE-SRV-001` rather than exposing database details in a `CXE-FILE-001` toast.
+- Suppressed server errors now use the calling workflow's contextual fallback in
+  the toast while retaining the stable error code and support reference. Known
+  mapped errors, such as duplicate phone numbers, keep their specific safe
+  message rather than being replaced by a generic workflow fallback.
