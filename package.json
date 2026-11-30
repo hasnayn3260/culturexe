@@ -13,7 +13,9 @@
     "test:reminders": "node --test --experimental-strip-types api/surveys/reminderPolicy.test.ts",
     "test:invitations": "node --test --experimental-strip-types api/surveys/invitationPolicy.test.ts",
     "test:analytics": "npm run test:likert && npm run test:quality",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "docs:architecture": "tsx scripts/architecture/generate.ts",
+    "docs:architecture:check": "npm run docs:architecture && git diff --exit-code -- docs/application.md"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -52,6 +54,8 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
     "nodemon": "^3.1.14",
+    "ts-morph": "^28.0.0",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.73.0",
     "vite": "^8.0.4"
