@@ -52,6 +52,21 @@ export async function listBugReports(): Promise<BugReport[]> {
   return (result.reports || []) as BugReport[]
 }
 
+export async function listMyBugReports(): Promise<BugReport[]> {
+  const response = await fetch(`${ENDPOINT}?scope=mine`, {
+    headers: { Authorization: `Bearer ${await token()}` },
+  })
+  const result = await body(response)
+  if (!response.ok) {
+    throw new CultureXeClientError(
+      result as ApiErrorBody | null,
+      response.status,
+      'Your reported issues could not be loaded.',
+    )
+  }
+  return (result?.reports || []) as BugReport[]
+}
+
 export async function updateBugReport(input: { id: string; status: BugReportStatus; supportNote?: string; duplicateOf?: string | null }): Promise<{ report: BugReport; warning?: string }> {
   const result = await request('PATCH', JSON.stringify(input))
   return { report: result.report as BugReport, warning: typeof result.warning === 'string' ? result.warning : undefined }

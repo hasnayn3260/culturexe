@@ -24,7 +24,8 @@ import ProfilePage from '../features/profile/pages/ProfilePage'
 import SettingsPage from '../features/profile/pages/SettingsPage'
 import NewsManagementPage from '../features/news/pages/NewsManagementPage'
 import IssuesPage from '../features/bug-reporting/pages/IssuesPage'
-import { openBugReport } from '../features/bug-reporting/components/BugReportProvider'
+import MyIssuesPage from '../features/bug-reporting/pages/MyIssuesPage'
+import { openBugReport } from '../features/bug-reporting/events'
 import ResultThemeManager from '../features/client/components/ResultThemeManager'
 import PercentageBar from '../features/analytics/components/PercentageBar'
 import ScoreBar from '../features/analytics/components/ScoreBar'
@@ -2207,7 +2208,7 @@ export default function ConsultantPortal() {
         <div className="consultant-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
-            <div className="page-title">{{ dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', issues: 'Reported Issues', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
+            <div className="page-title">{{ dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', 'my-issues': 'My Issues', issues: 'Reported Issues', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
           </div>
           <div className="topbar-right">
             {!['profile', 'settings'].includes(screen) && <>
@@ -2902,6 +2903,8 @@ export default function ConsultantPortal() {
 
           {/* ════════ REPORTED ISSUES ════════ */}
           {screen === 'issues' && <IssuesPage />}
+
+          {screen === 'my-issues' && <MyIssuesPage />}
 
           {/* ════════ PERSONAL PROFILE ════════ */}
           {screen === 'profile' && (

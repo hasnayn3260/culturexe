@@ -3,7 +3,7 @@ import ConsultantSidebar, {
 } from '@/features/navigation/components/ConsultantSidebar'
 import CultureXeMark from '@/features/navigation/components/CultureXeMark'
 
-export type ClientScreen = 'home' | 'active-surveys' | 'historical-results' | 'news-updates' | 'profile'
+export type ClientScreen = 'home' | 'active-surveys' | 'historical-results' | 'news-updates' | 'my-issues' | 'profile'
 
 type ClientSidebarProps = {
   screen: ClientScreen
@@ -22,6 +22,7 @@ export default function ClientSidebar({ screen, onScreenChange, unreadNewsCount 
           nextScreen === 'active-surveys' ||
           nextScreen === 'historical-results' ||
           nextScreen === 'news-updates' ||
+          nextScreen === 'my-issues' ||
           nextScreen === 'profile'
         ) onScreenChange(nextScreen)
       }}

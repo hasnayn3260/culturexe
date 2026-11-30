@@ -55,6 +55,7 @@ export type ConsultantScreen =
   | 'organisations'
   | 'clients'
   | 'news-updates'
+  | 'my-issues'
   | 'issues'
   | 'profile'
   | 'settings'
@@ -102,6 +103,12 @@ const NAVIGATION_GROUPS = [
     icon: Newspaper,
     items: [
       { key: 'news-updates', label: 'News & Updates', icon: Newspaper },
+      {
+        key: 'client-portal-preview',
+        label: 'Client Portal Preview',
+        icon: MonitorUp,
+        href: '/client?preview=1',
+      },
     ],
   },
   {
@@ -111,13 +118,15 @@ const NAVIGATION_GROUPS = [
     items: [
       { key: 'organisations', label: 'Organisations', icon: Building2 },
       { key: 'clients', label: 'Clients', icon: UsersRound },
+    ],
+  },
+  {
+    key: 'support',
+    label: 'Support',
+    icon: Bug,
+    items: [
+      { key: 'my-issues', label: 'My Issues', icon: UserRound },
       { key: 'issues', label: 'Reported Issues', icon: Bug },
-      {
-        key: 'client-portal-preview',
-        label: 'Client Portal Preview',
-        icon: MonitorUp,
-        href: '/client?preview=1',
-      },
     ],
   },
 ] as const
@@ -129,9 +138,31 @@ const CLIENT_NAVIGATION_GROUPS = [
     icon: Blocks,
     items: [
       { key: 'home', label: 'Home', icon: LayoutDashboard },
+    ],
+  },
+  {
+    key: 'client-assessments',
+    label: 'Assessments',
+    icon: ClipboardList,
+    items: [
       { key: 'active-surveys', label: 'Active Surveys', icon: ClipboardList },
       { key: 'historical-results', label: 'Historical Results', icon: BarChart3 },
+    ],
+  },
+  {
+    key: 'client-communications',
+    label: 'Communications',
+    icon: Newspaper,
+    items: [
       { key: 'news-updates', label: 'News & Updates', icon: Newspaper },
+    ],
+  },
+  {
+    key: 'client-support',
+    label: 'Support',
+    icon: Bug,
+    items: [
+      { key: 'my-issues', label: 'My Issues', icon: Bug },
     ],
   },
 ] as const
@@ -172,7 +203,11 @@ export default function ConsultantSidebar({
     'survey-management': true,
     'client-content': true,
     configuration: true,
+    support: true,
     'client-portal': true,
+    'client-assessments': true,
+    'client-communications': true,
+    'client-support': true,
   })
 
   const fullName = auth.profile?.full_name || 'CultureXe User'

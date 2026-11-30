@@ -172,8 +172,9 @@ Resume point:
 ## CXW-22 issue reporting — 30 November 2026
 
 - Added authenticated page-issue reporting from a persistent top-bar button
-  and the application context menu. Holding Shift while right-clicking retains
-  the browser's native context menu.
+  and an Option/Alt + right-click shortcut. Ordinary right-click is never
+  intercepted, preserving the browser's copy, paste, inspect and accessibility
+  actions.
 - Reports capture safe route, release, browser, device, viewport, selected UI
   element and recent support-code context. Survey answers and typed page content
   are deliberately excluded.
@@ -194,3 +195,14 @@ Resume point:
   `validate_bug_reporting.sql` passed with `issue_count = 0`, covering table and
   bucket configuration, generated report numbers, constrained states and
   duplicate links, RLS, authenticated-only access and owner/staff read scope.
+- Added a personal Client Portal → My Issues channel. The authenticated API
+  returns only the current reporter's rows for this view, while the staff issue
+  dashboard retains its all-report scope. Status notes and private attachments
+  are visible in-app alongside the existing receipt and status emails.
+- Added forward migration `20261130113000_bug_report_realtime.sql` so owner-RLS
+  filtered report changes publish through Supabase Realtime. The client channel
+  refetches automatically after a matching row change; manual refresh remains
+  available if the realtime connection is interrupted.
+- Moved the global report-opening event helper out of the React provider module
+  so Vite Fast Refresh sees a component-only boundary and no longer flashes the
+  development-only incompatible HMR export warning.

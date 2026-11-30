@@ -242,9 +242,17 @@ async function createReport(request: Request, auth: Authenticated): Promise<Resp
   return json({ report: { id: reportId, reportNumber: report.report_number, status: 'reported' }, warnings: deliveryWarnings }, 201)
 }
 
-async function listReports(auth: Authenticated): Promise<Response> {
-  if (!STAFF_ROLES.has(auth.profile.role || '')) return json({ error: 'Staff access is required.' }, 403)
-  const result = await auth.admin.from('bug_reports').select('*, organisations(name), bug_report_attachments(id,original_name,content_type,size_bytes,storage_path,created_at)').order('created_at', { ascending: false }).limit(250)
+async function listReports(request: Request, auth: Authenticated): Promise<Response> {
+  const scope = new URL(request.url).searchParams.get('scope')
+  const staff = STAFF_ROLES.has(auth.profile.role || '')
+  if (!staff && scope !== 'mine') return json({ error: 'Staff access is required.' }, 403)
+  let query = auth.admin
+    .from('bug_reports')
+    .select('*, organisations(name), bug_report_attachments(id,original_name,content_type,size_bytes,storage_path,created_at)')
+    .order('created_at', { ascending: false })
+    .limit(250)
+  if (scope === 'mine') query = query.eq('reporter_id', auth.user.id)
+  const result = await query
   if (result.error) throw result.error
   const reports = await Promise.all((result.data || []).map((report) =>
     withSignedAttachments(auth.admin, report)))
@@ -300,7 +308,7 @@ async function route(request: Request): Promise<Response> {
     const authenticated = await authenticate(request)
     if (authenticated instanceof Response) return authenticated
     if (request.method === 'POST') return await createReport(request, authenticated)
-    if (request.method === 'GET') return await listReports(authenticated)
+    if (request.method === 'GET') return await listReports(request, authenticated)
     if (request.method === 'PATCH') return await updateReport(request, authenticated)
     return json({ error: 'Method not allowed.' }, 405)
   } catch (error) {

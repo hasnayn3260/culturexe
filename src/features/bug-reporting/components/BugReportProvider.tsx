@@ -9,11 +9,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAuth } from '@/hooks/useAuth'
+import { OPEN_BUG_REPORT_EVENT, openBugReport } from '../events'
 import { createBugReport } from '../services/bugReportsClient'
 import type { BugCategory, BugSeverity } from '../types'
 
 declare const __APP_VERSION__: string
-export const OPEN_BUG_REPORT_EVENT = 'culturexe:open-bug-report'
 
 type ContextMenu = { x: number; y: number; target: Element | null } | null
 type FormState = { category: BugCategory; severity: BugSeverity; summary: string; description: string; extraContext: string; files: File[] }
@@ -51,10 +51,6 @@ function currentOrganisationId(profile: { org_id?: string | null } | null, role:
   return profile?.org_id || null
 }
 
-export function openBugReport(source: 'button' | 'context-menu' = 'button', target?: Element | null) {
-  window.dispatchEvent(new CustomEvent(OPEN_BUG_REPORT_EVENT, { detail: { source, target: target || null } }))
-}
-
 export default function BugReportProvider() {
   const { user, profile, role } = useAuth()
   const location = useLocation()
@@ -88,7 +84,10 @@ export default function BugReportProvider() {
   useEffect(() => {
     if (!user || !portalPage) return undefined
     const contextMenu = (event: MouseEvent) => {
-      if (event.shiftKey) return
+      // Never replace the browser's standard context menu. It contains copy,
+      // paste, inspect and accessibility actions that must remain available.
+      // Option/Alt + right-click is the explicit issue-reporting shortcut.
+      if (!event.altKey) return
       event.preventDefault()
       setMenu({ x: Math.min(event.clientX, window.innerWidth - 210), y: Math.min(event.clientY, window.innerHeight - 60), target: event.target instanceof Element ? event.target : null })
     }
@@ -138,7 +137,7 @@ export default function BugReportProvider() {
 
   return <>
     {menu && <button type="button" onClick={(event) => { event.stopPropagation(); openBugReport('context-menu', menu.target) }} className="fixed z-[10000] flex w-48 items-center gap-2 rounded-lg border border-[#DCE5EF] bg-white px-3 py-2.5 text-left text-sm font-semibold text-[#0D1F3C] shadow-xl hover:bg-[#F3FCFB]" style={{ left: menu.x, top: menu.y }}><Bug className="size-4 text-[#E8563A]" />Report page issue</button>}
-    <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle className="text-xl text-[#0D1F3C]">Report page issue</DialogTitle><DialogDescription>The current route, application version, browser, device and selected interface element are captured automatically. Survey answers and typed page content are not captured.</DialogDescription></DialogHeader>
+    <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle className="text-xl text-[#0D1F3C]">Report page issue</DialogTitle><DialogDescription>The current route, application version, browser, device and selected interface element are captured automatically. Survey answers and typed page content are not captured. Normal right-click remains available; Option/Alt + right-click opens this reporter.</DialogDescription></DialogHeader>
       {reportNumber ? <div className="rounded-xl border border-[#A9E1DB] bg-[#F3FCFB] p-6 text-center"><div className="mx-auto flex size-12 items-center justify-center rounded-full bg-[#DFF7F4]"><FileText className="size-6 text-[#07877B]" /></div><h3 className="mt-3 text-lg font-extrabold text-[#0D1F3C]">Issue #{reportNumber} received</h3><p className="mt-2 text-sm leading-6 text-[#526A88]">We have received your issue and are attending to it. Thank you for your time and patience.</p></div> : <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2"><div><Label>Category</Label><Select value={form.category} onValueChange={(category) => setForm({ ...form, category: category as BugCategory })}><SelectTrigger className="mt-1 w-full"><SelectValue /></SelectTrigger><SelectContent>{[['ui','Interface / layout'],['functionality','Functionality'],['data','Incorrect data'],['performance','Performance'],['access','Access / permissions'],['other','Other']].map(([value,label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div><div><Label>Impact</Label><Select value={form.severity} onValueChange={(severity) => setForm({ ...form, severity: severity as BugSeverity })}><SelectTrigger className="mt-1 w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="minor">Minor inconvenience</SelectItem><SelectItem value="warning">Work affected</SelectItem><SelectItem value="blocking">Cannot continue</SelectItem></SelectContent></Select></div></div>
         <div><Label htmlFor="bug-summary">Summary</Label><Input id="bug-summary" className="mt-1" value={form.summary} onChange={(event) => setForm({ ...form, summary: event.target.value })} maxLength={200} /></div>
