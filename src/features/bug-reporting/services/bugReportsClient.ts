@@ -15,6 +15,19 @@ type CreateInput = {
   files: File[]
 }
 
+export type AutomaticErrorInput = {
+  organisationId?: string | null
+  origin: 'frontend' | 'backend'
+  code: string
+  reference: string
+  safeMessage: string
+  technicalMessage?: string | null
+  status?: number | null
+  name?: string | null
+  stack?: string | null
+  context: Record<string, unknown>
+}
+
 async function token(): Promise<string> {
   const { data, error } = await supabase.auth.getSession()
   if (error || !data.session?.access_token) throw new CultureXeClientError(error || 'Authentication required.', 401)
@@ -45,6 +58,10 @@ export async function createBugReport(input: CreateInput): Promise<{ reportNumbe
   const result = await request('POST', form)
   const report = result.report as { reportNumber?: number } | undefined
   return { reportNumber: Number(report?.reportNumber), warnings: Array.isArray(result.warnings) ? result.warnings.map(String) : [] }
+}
+
+export async function createAutomaticErrorReport(input: AutomaticErrorInput): Promise<void> {
+  await request('POST', JSON.stringify({ mode: 'automatic', ...input }))
 }
 
 export async function listBugReports(): Promise<BugReport[]> {

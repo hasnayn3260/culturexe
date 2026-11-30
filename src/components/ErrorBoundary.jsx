@@ -1,6 +1,6 @@
 import { Component } from 'react'
 
-import { userErrorMessage } from '@/lib/errors/normaliseClientError'
+import { captureClientError, userErrorMessage } from '@/lib/errors/normaliseClientError'
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -14,6 +14,10 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('Unhandled application error', error, info)
+    captureClientError(error, 'frontend', {
+      kind: 'react-render-error',
+      component_stack: info?.componentStack || null,
+    })
   }
 
   render() {

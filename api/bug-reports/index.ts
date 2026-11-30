@@ -68,6 +68,16 @@ function objectValue(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
+function automaticFingerprintPart(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/cx-[a-z0-9-]+/gi, 'cx-ref')
+    .replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, 'uuid')
+    .replace(/\b\d{4,}\b/g, 'number')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 function parseJson(value: FormDataEntryValue | null): Record<string, unknown> {
   if (typeof value !== 'string') return {}
   try { return objectValue(JSON.parse(value)) } catch { return {} }
@@ -242,6 +252,126 @@ async function createReport(request: Request, auth: Authenticated): Promise<Resp
   return json({ report: { id: reportId, reportNumber: report.report_number, status: 'reported' }, warnings: deliveryWarnings }, 201)
 }
 
+async function createAutomaticReport(request: Request, auth: Authenticated): Promise<Response> {
+  const input = objectValue(await request.json())
+  const context = objectValue(input.context)
+  const origin = input.origin === 'backend' ? 'backend' : 'frontend'
+  const source = `automatic-${origin}`
+  const code = text(input.code, 80) || 'CXE-UNK-001'
+  const reference = text(input.reference, 100) || 'CX-AUTO'
+  const safeMessage = text(input.safeMessage, 1000) || 'Something went wrong.'
+  const technicalMessage = text(input.technicalMessage, 5000) || safeMessage
+  const route = text(context.route, 1000) || '/'
+  const component = optionalText(objectValue(context.extra).component_stack, 200)
+    || optionalText(context.component, 200)
+  const fingerprint = createHash('sha256').update([
+    source,
+    code,
+    route.split('?')[0],
+    component || '',
+    automaticFingerprintPart(technicalMessage),
+  ].join('|')).digest('hex')
+  const requestedOrg = text(input.organisationId, 50)
+  const staff = STAFF_ROLES.has(auth.profile.role || '')
+  const organisationId = staff && UUID_PATTERN.test(requestedOrg)
+    ? requestedOrg
+    : auth.profile.org_id
+  const now = new Date().toISOString()
+  const reporterName = auth.profile.full_name || auth.profile.email || auth.user.email || 'CultureXe user'
+  const reporterEmail = (auth.profile.email || auth.user.email || 'unknown@culturexe.invalid').toLowerCase()
+  const severity = origin === 'frontend' && objectValue(context.extra).kind === 'react-render-error'
+    ? 'blocking'
+    : 'warning'
+  const summary = `${origin === 'backend' ? 'Backend' : 'Frontend'} error · ${code}`.slice(0, 200)
+  const diagnostics = {
+    reference,
+    safe_message: safeMessage,
+    technical_message: technicalMessage,
+    error_name: optionalText(input.name, 160),
+    stack: optionalText(input.stack, 12000),
+    client: objectValue(context.extra),
+  }
+
+  const existing = await auth.admin
+    .from('bug_reports')
+    .select('id,report_number,status,occurrence_count')
+    .eq('source', source)
+    .eq('fingerprint', fingerprint)
+    .maybeSingle()
+  if (existing.error) throw existing.error
+
+  if (existing.data) {
+    const wasClosed = ['resolved', 'closed'].includes(String(existing.data.status))
+    const updated = await auth.admin.from('bug_reports').update({
+      occurrence_count: Number(existing.data.occurrence_count || 1) + 1,
+      last_seen_at: now,
+      occurred_at: now,
+      updated_at: now,
+      description: technicalMessage,
+      status_code: code,
+      diagnostic_context: diagnostics,
+      ...(wasClosed ? {
+        status: 'reported', status_changed_at: now, status_changed_by: null,
+        resolved_at: null, closed_at: null,
+      } : {}),
+    }).eq('id', existing.data.id)
+    if (updated.error) throw updated.error
+    await addEvent(auth.admin, String(existing.data.id), {
+      actor_id: auth.user.id,
+      event_type: 'automatic_occurrence',
+      new_status: wasClosed ? 'reported' : existing.data.status,
+      details: { source, reference, occurrence_count: Number(existing.data.occurrence_count || 1) + 1 },
+    })
+    return json({ report: { id: existing.data.id, reportNumber: existing.data.report_number, repeated: true } }, 202)
+  }
+
+  const inserted = await auth.admin.from('bug_reports').insert({
+    organisation_id: organisationId || null,
+    reporter_id: auth.user.id,
+    reporter_name: reporterName,
+    reporter_email: reporterEmail,
+    reporter_role: auth.profile.role,
+    category: 'functionality',
+    severity,
+    source,
+    summary,
+    description: technicalMessage,
+    url: text(context.url, 2000) || route.split('?')[0],
+    route,
+    page_title: optionalText(context.page_title, 300),
+    component,
+    status_code: code,
+    browser_name: optionalText(context.browser_name, 100),
+    browser_version: optionalText(context.browser_version, 80),
+    os_name: optionalText(context.os_name, 100),
+    device_type: ['desktop', 'tablet', 'mobile'].includes(String(context.device_type)) ? context.device_type : 'unknown',
+    app_version: optionalText(context.app_version, 200),
+    user_agent: optionalText(context.user_agent, 1200),
+    viewport: objectValue(context.viewport),
+    target: {},
+    diagnostic_context: diagnostics,
+    fingerprint,
+    occurrence_count: 1,
+    first_seen_at: now,
+    last_seen_at: now,
+    occurred_at: now,
+  }).select('id,report_number').single()
+
+  if (inserted.error) {
+    // A concurrent identical occurrence may win the unique fingerprint race.
+    // Let the next occurrence update it rather than surfacing telemetry errors.
+    if (inserted.error.code === '23505') return json({ report: { repeated: true } }, 202)
+    throw inserted.error
+  }
+  await addEvent(auth.admin, String(inserted.data.id), {
+    actor_id: auth.user.id,
+    event_type: 'reported',
+    new_status: 'reported',
+    details: { source, reference, automatic: true },
+  })
+  return json({ report: { id: inserted.data.id, reportNumber: inserted.data.report_number, repeated: false } }, 201)
+}
+
 async function listReports(request: Request, auth: Authenticated): Promise<Response> {
   const scope = new URL(request.url).searchParams.get('scope')
   const staff = STAFF_ROLES.has(auth.profile.role || '')
@@ -251,7 +381,11 @@ async function listReports(request: Request, auth: Authenticated): Promise<Respo
     .select('*, organisations(name), bug_report_attachments(id,original_name,content_type,size_bytes,storage_path,created_at)')
     .order('created_at', { ascending: false })
     .limit(250)
-  if (scope === 'mine') query = query.eq('reporter_id', auth.user.id)
+  if (scope === 'mine') {
+    query = query
+      .eq('reporter_id', auth.user.id)
+      .in('source', ['button', 'context-menu'])
+  }
   const result = await query
   if (result.error) throw result.error
   const reports = await Promise.all((result.data || []).map((report) =>
@@ -288,7 +422,8 @@ async function updateReport(request: Request, auth: Authenticated): Promise<Resp
       const duplicate = await auth.admin.from('bug_reports').select('report_number').eq('id', duplicateOf).maybeSingle()
       duplicateNumber = duplicate.data?.report_number ? String(duplicate.data.report_number) : null
     }
-    try {
+    const automatic = String(current.source).startsWith('automatic-')
+    if (!automatic) try {
       const messageId = await sendBugStatusEmail({ to: String(current.reporter_email), reportId: id, reportNumber: String(current.report_number), model: { recipient_name: current.reporter_name, report_number: String(current.report_number), status_label: statusLabel(status), status_message: statusMessage(status), summary: current.summary, resolution_note: supportNote || null, duplicate_report_number: duplicateNumber, updated_at: formatDate(now), support_email: env('SUPPORT_EMAIL') || 'support@culturexe.com' } })
       await auth.admin.from('bug_reports').update({ status_email_message_id: messageId, status_email_sent_at: now }).eq('id', id)
       await addEvent(auth.admin, id, { actor_id: auth.user.id, event_type: 'email_sent', note: `${statusLabel(status)} status email sent.`, email_message_id: messageId, details: { email_type: 'status-update', status } })
@@ -307,7 +442,11 @@ async function route(request: Request): Promise<Response> {
   try {
     const authenticated = await authenticate(request)
     if (authenticated instanceof Response) return authenticated
-    if (request.method === 'POST') return await createReport(request, authenticated)
+    if (request.method === 'POST') {
+      const contentType = request.headers.get('content-type') || ''
+      if (contentType.includes('application/json')) return await createAutomaticReport(request, authenticated)
+      return await createReport(request, authenticated)
+    }
     if (request.method === 'GET') return await listReports(request, authenticated)
     if (request.method === 'PATCH') return await updateReport(request, authenticated)
     return json({ error: 'Method not allowed.' }, 405)

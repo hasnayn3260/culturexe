@@ -15,6 +15,7 @@ export type ApiErrorBody = {
 }
 
 export const CULTUREXE_ERROR_EVENT = 'culturexe:error'
+export const CULTUREXE_AUTOMATIC_ERROR_EVENT = 'culturexe:automatic-error'
 
 function errorRecord(error: unknown): Record<string, unknown> | null {
   return error && typeof error === 'object'
@@ -83,8 +84,34 @@ export function normaliseClientError(
   return normalised
 }
 
-export function showErrorToast(error: unknown): void {
+export function captureClientError(
+  error: unknown,
+  origin: 'frontend' | 'backend' = 'frontend',
+  context: Record<string, unknown> = {},
+): void {
   if (typeof window === 'undefined') return
+  const record = errorRecord(error)
+  const normalised = normaliseClientError(error)
+  const status = typeof record?.status === 'number'
+    ? record.status
+    : error instanceof CultureXeClientError
+      ? error.status
+      : undefined
+  window.dispatchEvent(new CustomEvent(CULTUREXE_AUTOMATIC_ERROR_EVENT, {
+    detail: {
+      origin,
+      normalised,
+      status,
+      name: error instanceof Error ? error.name : null,
+      stack: error instanceof Error ? error.stack : null,
+      context,
+    },
+  }))
+}
+
+export function showErrorToast(error: unknown, automaticallyCapture = true): void {
+  if (typeof window === 'undefined') return
+  if (automaticallyCapture) captureClientError(error)
   window.dispatchEvent(new CustomEvent(CULTUREXE_ERROR_EVENT, { detail: error }))
 }
 
@@ -106,7 +133,13 @@ export function reportClientError(
       // Diagnostics are optional and must never interrupt the original flow.
     }
   }
-  showErrorToast(normalised)
+  const record = errorRecord(error)
+  const backend = error instanceof CultureXeClientError ||
+    typeof record?.status === 'number' ||
+    typeof record?.details === 'string' ||
+    typeof record?.hint === 'string'
+  captureClientError(error, backend ? 'backend' : 'frontend', { handled: true })
+  showErrorToast(normalised, false)
   return formatUserError(normalised)
 }
 

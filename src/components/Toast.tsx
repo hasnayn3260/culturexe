@@ -8,6 +8,7 @@ import {
 } from 'react'
 
 import {
+  captureClientError,
   CULTUREXE_ERROR_EVENT,
   userErrorMessage,
 } from '@/lib/errors/normaliseClientError'
@@ -39,9 +40,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleWindowError = (event: ErrorEvent) => {
+      captureClientError(event.error ?? event.message, 'frontend', {
+        kind: 'window-error', filename: event.filename, line: event.lineno, column: event.colno,
+      })
       showToast(event.error ?? event.message, 'error')
     }
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      captureClientError(event.reason, 'frontend', { kind: 'unhandled-rejection' })
       showToast(event.reason, 'error')
     }
     const handleApplicationError = (event: Event) => {

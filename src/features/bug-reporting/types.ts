@@ -23,7 +23,7 @@ export type BugReport = {
   category: BugCategory
   severity: BugSeverity
   status: BugReportStatus
-  source: 'button' | 'context-menu'
+  source: 'button' | 'context-menu' | 'automatic-frontend' | 'automatic-backend'
   summary: string
   description: string
   extra_context: string | null
@@ -37,6 +37,7 @@ export type BugReport = {
   os_name: string | null
   device_type: string | null
   app_version: string | null
+  user_agent: string | null
   viewport: Record<string, unknown>
   target: Record<string, unknown>
   diagnostic_context: Record<string, unknown>
@@ -48,5 +49,8 @@ export type BugReport = {
   occurred_at: string
   created_at: string
   updated_at: string
+  occurrence_count: number
+  first_seen_at: string
+  last_seen_at: string
   bug_report_attachments: BugReportAttachment[]
 }

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { reportClientError } from '@/lib/errors/normaliseClientError'
+import supabase from '@/lib/supabaseClient'
 
 import { listBugReports, updateBugReport } from '../services/bugReportsClient'
 import type { BugReport, BugReportStatus } from '../types'
@@ -10,6 +11,7 @@ export function useBugReports() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const refetch = useCallback(async () => {
     setLoading(true)
@@ -24,6 +26,24 @@ export function useBugReports() {
   }, [])
 
   useEffect(() => { void refetch() }, [refetch])
+
+  useEffect(() => {
+    const refresh = () => {
+      if (refreshTimer.current) clearTimeout(refreshTimer.current)
+      refreshTimer.current = setTimeout(() => {
+        void listBugReports().then(setReports).catch(() => undefined)
+      }, 150)
+    }
+    const instance = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
+    const channel = supabase
+      .channel(`staff-bug-reports-${instance}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bug_reports' }, refresh)
+      .subscribe()
+    return () => {
+      if (refreshTimer.current) clearTimeout(refreshTimer.current)
+      void supabase.removeChannel(channel)
+    }
+  }, [])
 
   const update = useCallback(async (input: {
     id: string
