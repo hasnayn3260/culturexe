@@ -46,6 +46,7 @@ import { useAuth } from '@/hooks/useAuth'
 export type ConsultantScreen =
   | 'home'
   | 'active-surveys'
+  | 'historical-results'
   | 'dashboard'
   | 'survey'
   | 'survey-templates'
@@ -126,6 +127,7 @@ const CLIENT_NAVIGATION_GROUPS = [
     items: [
       { key: 'home', label: 'Home', icon: LayoutDashboard },
       { key: 'active-surveys', label: 'Active Surveys', icon: ClipboardList },
+      { key: 'historical-results', label: 'Historical Results', icon: BarChart3 },
       { key: 'news-updates', label: 'News & Updates', icon: Newspaper },
     ],
   },

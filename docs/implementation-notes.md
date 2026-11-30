@@ -134,3 +134,22 @@ Resume point:
 - Dummy/test submissions were deliberately not added because they would distort
   completion, reminder, quality and analytics data. Any future test-submission
   facility should use isolated synthetic data or an explicit sandbox flag.
+
+## CXW-24 client Historical Results — 30 November 2026
+
+- Added Historical Results to the client sidebar without removing Home, Active
+  Surveys, News & Updates, Profile or the established top survey selector.
+- Added separate Culture and 360° result views. Culture results include only
+  closed full-model Culture assessments; 360° assessments remain isolated.
+- Added a survey selector with an All surveys response-weighted average.
+- Added aggregate dimension scores, per-survey historical score badges and
+  open-response theme coverage. Theme coverage exposes only configured theme
+  labels, prompt counts and response counts—never comment text or identities.
+- Real clients can see aggregate history only for surveys to which they were
+  explicitly assigned. Super admins can select an organisation only through the
+  read-only Client Portal Preview.
+- Migration `20261130101000_client_historical_results.sql` was applied. All six
+  checks in `validate_client_historical_results.sql` passed with
+  `issue_count = 0`, covering function existence, fixed security settings,
+  assignment/super-admin scope, anonymous denial, aggregate-only output and
+  separation of Culture and 360° assessments.
