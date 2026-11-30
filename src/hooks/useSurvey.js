@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import supabase from '../lib/supabaseClient'
 import { apiClientError, reportClientError } from '../lib/errors/normaliseClientError'
 
-export function useSurvey(orgId) {
+export function useSurvey(orgId, surveyId = 'all') {
   const [survey, setSurvey]           = useState(null)
   const [surveys, setSurveys]         = useState([])
   const [questions, setQuestions]     = useState([])
@@ -32,19 +32,13 @@ export function useSurvey(orgId) {
         .select('*')
         .order('created_at', { ascending: false })
 
-      if (orgId !== 'all') {
-        surveyQuery = surveyQuery.eq('org_id', orgId).limit(1)
-      }
+      if (orgId !== 'all') surveyQuery = surveyQuery.eq('org_id', orgId)
+      if (surveyId && surveyId !== 'all') surveyQuery = surveyQuery.eq('id', surveyId)
 
       const { data: surveyRows, error: svErr } = await surveyQuery
       if (svErr) throw svErr
 
-      const availableSurveys = surveyRows || []
-      const scopedSurveys = orgId === 'all'
-        ? availableSurveys.filter((candidate, index, rows) =>
-            rows.findIndex(row => row.org_id === candidate.org_id) === index,
-          )
-        : availableSurveys
+      const scopedSurveys = surveyRows || []
 
       if (!scopedSurveys.length) {
         setSurvey(null)
@@ -81,7 +75,7 @@ export function useSurvey(orgId) {
     } finally {
       setLoading(false)
     }
-  }, [orgId])
+  }, [orgId, surveyId])
 
   useEffect(() => { refetch() }, [refetch])
 
@@ -107,8 +101,10 @@ export function useSurvey(orgId) {
       event: '*', schema: 'public', table: 'survey_respondents',
       ...(surveyIds.length === 1 ? { filter: `survey_id=eq.${surveyIds[0]}` } : {}),
     }
+    const channelInstance = globalThis.crypto?.randomUUID?.()
+      || `${Date.now()}-${Math.random().toString(36).slice(2)}`
     const channel = supabase
-      .channel(`survey-participation-${orgId}`)
+      .channel(`survey-participation-${orgId}-${surveyId}-${channelInstance}`)
       .on(
         'postgres_changes',
         responseSubscription,
@@ -133,7 +129,7 @@ export function useSurvey(orgId) {
       document.removeEventListener('visibilitychange', refreshWhenVisible)
       void supabase.removeChannel(channel)
     }
-  }, [orgId, refetch, surveys])
+  }, [orgId, refetch, surveyId, surveys])
 
   async function updateSurvey(updates) {
     const { error: err } = await supabase

@@ -226,6 +226,14 @@ Resume point:
   without turning a post-send analytics failure into a duplicate email retry.
 - Added `/api/webhooks/postmark`, protected by `POSTMARK_WEBHOOK_SECRET`, with
   deterministic retry deduplication and safe event-field allowlisting.
+- The production Postmark webhook was verified for Delivery, Bounce, Spam
+  Complaint, first Open, Link Click and Subscription Change events. Safe event
+  enrichment retains platform, mail-client family, operating-system family and
+  coarse country/region fields while excluding message content, recipient
+  addresses, survey links, tokens, IPs, precise location and user-agent strings.
 - Added the engagement funnel to the existing Analytics page; it respects the
   established global organisation and survey selectors and does not replace the
   per-question analytics, quality metrics, themes or exports.
+- Split the Analytics page into Response Analytics and Engagement Analytics
+  tabs so email/access funnel reporting does not clutter the established
+  response analysis workflow.

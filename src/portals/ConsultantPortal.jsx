@@ -42,7 +42,7 @@ import { Badge } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Button } from '../components/ui/button'
-import { Bug } from 'lucide-react'
+import { BarChart3, Bug, LayoutDashboard, MailCheck, MessageSquareText, Users } from 'lucide-react'
 import { showErrorToast } from '../lib/errors/normaliseClientError'
 import './consultant.css'
 
@@ -76,6 +76,8 @@ const ANALYSIS_GROUP_FIELDS = [
   { key: 'job_title', label: 'Job Title' },
   { key: 'tenure', label: 'Tenure' },
 ]
+
+const ALL_SURVEYS = 'all'
 
 // ── Export helpers (CSV / Excel / PDF) ─────────────────────
 
@@ -861,12 +863,13 @@ function QuestionAnalyticsCard({ q, responses }) {
 export default function ConsultantPortal() {
   const { profile, role } = useAuth()
   const { organisationScope, setOrganisationScope } = useOrganisationScope()
+  const [surveyScope, setSurveyScope] = useState(ALL_SURVEYS)
   const { users, organisations, loading: usersLoading } = useAdminData()
   const {
     survey, surveys, questions, respondents: rawRespondents, responses: rawResponses, loading, refetch,
     updateSurvey, addQuestion, updateQuestion, deleteQuestion, deleteAllQuestions, moveQuestion,
     addRespondents, removeRespondent, sendReminders,
-  } = useSurvey(organisationScope)
+  } = useSurvey(organisationScope, surveyScope)
   const {
     surveys: managedSurveys,
     loading: managedSurveysLoading,
@@ -911,6 +914,16 @@ export default function ConsultantPortal() {
   }, [organisationScope, organisations, setOrganisationScope, usersLoading])
 
   useEffect(() => {
+    if (
+      surveyScope === ALL_SURVEYS ||
+      managedSurveysLoading ||
+      managedSurveys.some(({ id }) => id === surveyScope)
+    ) return
+
+    setSurveyScope(ALL_SURVEYS)
+  }, [managedSurveys, managedSurveysLoading, surveyScope])
+
+  useEffect(() => {
     if (screen === 'survey-templates' && !isSuperAdmin) {
       setScreen('dashboard')
     }
@@ -943,6 +956,7 @@ export default function ConsultantPortal() {
   // Analytics filter
   const [analysisGroupField, setAnalysisGroupField] = useState('')
   const [analysisGroupValue, setAnalysisGroupValue] = useState('')
+  const [analyticsTab, setAnalyticsTab] = useState('responses')
 
 
   useEffect(() => {
@@ -1337,6 +1351,7 @@ export default function ConsultantPortal() {
 
   const sortedSurveyUserRows = sortSurveyUsers(surveyUserRows, surveyUserSort)
   const selectedOrganisation = organisations.find(({ id }) => id === organisationScope)
+  const selectedManagedSurvey = managedSurveys.find(({ id }) => id === surveyScope)
   const profileOrganisation = organisations.find(({ id }) => id === profile?.org_id)
   const profileManagerOptions = users
     .filter(user =>
@@ -1353,7 +1368,9 @@ export default function ConsultantPortal() {
   const organisationContext = organisationScope === ALL_ORGANISATIONS
     ? 'All organisations'
     : selectedOrganisation?.name || 'Selected organisation'
-  const surveyContext = survey?.title || 'No survey selected'
+  const surveyContext = surveyScope === ALL_SURVEYS
+    ? 'All surveys'
+    : selectedManagedSurvey?.title || survey?.title || 'No survey selected'
   const dashboardExportFilename = `${organisationContext}-${surveyContext}-dashboard`
     .replace(/[^a-z0-9]+/gi, '-')
     .replace(/^-|-$/g, '')
@@ -2230,7 +2247,26 @@ export default function ConsultantPortal() {
                 </option>
               ))}
             </select>
-            {organisationScope !== ALL_ORGANISATIONS && !['survey', 'survey-templates'].includes(screen) && survey && (
+            <label className="sr-only" htmlFor="global-survey-scope">
+              Filter dashboard and analytics by survey
+            </label>
+            <select
+              id="global-survey-scope"
+              value={surveyScope}
+              onChange={event => setSurveyScope(event.target.value)}
+              disabled={managedSurveysLoading}
+              className="h-10 max-w-[280px] rounded-[10px] border border-[#CBD7E5] bg-white px-3 text-sm font-semibold text-[#0D1F3C] outline-none transition focus:border-[#1BBFB0] focus:ring-3 focus:ring-[#1BBFB0]/20 disabled:cursor-wait disabled:text-[#8A9BB0]"
+            >
+              <option value={ALL_SURVEYS}>All surveys</option>
+              {managedSurveys.map(item => (
+                <option key={item.id} value={item.id}>
+                  {organisationScope === ALL_ORGANISATIONS
+                    ? `${item.title} — ${item.organisation.name}`
+                    : item.title}
+                </option>
+              ))}
+            </select>
+            {surveyScope !== ALL_SURVEYS && organisationScope !== ALL_ORGANISATIONS && !['survey', 'survey-templates'].includes(screen) && survey && (
               <span className={`badge ${isLive ? 'badge-teal' : isClosed ? 'badge-slate' : 'badge-gold'}`}>
                 {isLive ? '● Live' : isClosed ? '✓ Closed' : isScheduled ? '◷ Scheduled' : '◷ Draft'}
               </span>
@@ -2247,33 +2283,47 @@ export default function ConsultantPortal() {
           </div>
         </div>
 
-        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'issues' || screen === 'survey' || screen === 'survey-templates' ? '!p-0' : ''}`}>
+        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'issues' || screen === 'survey' || screen === 'survey-templates' || screen === 'analytics' || screen === 'dashboard' ? '!p-0' : ''}`}>
 
           {/* ════════ DASHBOARD ════════ */}
           {screen === 'dashboard' && (
             <div ref={dashboardRef}>
-              <div className="page-hero">
-                <div className="hero-title">Welcome back, {displayName}</div>
-                <div className="hero-sub">
-                  {organisationScope === ALL_ORGANISATIONS
-                    ? `${portfolioAssessmentCount} organisation survey${portfolioAssessmentCount !== 1 ? 's' : ''} included`
-                    : survey
-                      ? `${survey.title} · ${isLive ? 'Survey is live' : isClosed ? 'Survey closed' : isScheduled ? 'Survey scheduled' : 'Draft — not yet live'}`
-                      : 'No survey found for this organisation.'}
-                </div>
-                <div className="hero-fluid-pos fluid-spin"><CultureXeMark size={88} id="dash-hero" /></div>
+              <div className="border-b border-[#DFE6EE] bg-white px-5 py-3 md:px-7">
+                <Tabs value={dashboardTab} onValueChange={setDashboardTab} className="w-full gap-0">
+                  <TabsList
+                    aria-label="Dashboard sections"
+                    className="grid! h-auto! min-h-14 w-full! grid-cols-1 gap-1.5 overflow-hidden rounded-xl border border-[#DFE6EE] bg-[#F4F7FA] p-1.5 sm:grid-cols-2"
+                  >
+                    <TabsTrigger
+                      value="overview"
+                      className="h-full! min-h-10 min-w-0 gap-2 self-stretch rounded-lg border-0 px-2 py-2 text-[12px] font-semibold text-[#7C8EA5] shadow-none after:hidden hover:bg-white/70 hover:text-[#0D1F3C] data-active:bg-white data-active:text-[#0D1F3C] data-active:shadow-[0_2px_8px_rgba(13,31,60,0.08)] sm:text-[13px]"
+                    >
+                      <LayoutDashboard className="size-4 shrink-0" data-icon="inline-start" />
+                      <span className="min-w-0 truncate">Overview</span>
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="users"
+                      className="h-full! min-h-10 min-w-0 gap-2 self-stretch rounded-lg border-0 px-2 py-2 text-[12px] font-semibold text-[#7C8EA5] shadow-none after:hidden hover:bg-white/70 hover:text-[#0D1F3C] data-active:bg-white data-active:text-[#0D1F3C] data-active:shadow-[0_2px_8px_rgba(13,31,60,0.08)] sm:text-[13px]"
+                    >
+                      <Users className="size-4 shrink-0" data-icon="inline-start" />
+                      <span className="min-w-0 truncate">Users ({respondents.length})</span>
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
               </div>
 
-              <Tabs value={dashboardTab} onValueChange={setDashboardTab} className="mb-6">
-                <TabsList className="dashboard-tab-list grid w-full grid-cols-2">
-                  <TabsTrigger value="overview" className="dashboard-tab-trigger">
-                    Overview
-                  </TabsTrigger>
-                  <TabsTrigger value="users" className="dashboard-tab-trigger">
-                    Users ({respondents.length})
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
+              <section className="p-5 md:p-7">
+                <div className="page-hero">
+                  <div className="hero-title">Welcome back, {displayName}</div>
+                  <div className="hero-sub">
+                    {organisationScope === ALL_ORGANISATIONS
+                      ? `${portfolioAssessmentCount} organisation survey${portfolioAssessmentCount !== 1 ? 's' : ''} included`
+                      : survey
+                        ? `${survey.title} · ${isLive ? 'Survey is live' : isClosed ? 'Survey closed' : isScheduled ? 'Survey scheduled' : 'Draft — not yet live'}`
+                        : 'No survey found for this organisation.'}
+                  </div>
+                  <div className="hero-fluid-pos fluid-spin"><CultureXeMark size={88} id="dash-hero" /></div>
+                </div>
 
               {dashboardTab === 'overview' && (
                 <>
@@ -2470,6 +2520,7 @@ export default function ConsultantPortal() {
                   />
                 </>
               )}
+              </section>
             </div>
           )}
 
@@ -2750,29 +2801,77 @@ export default function ConsultantPortal() {
           {/* ════════ ANALYTICS ════════ */}
           {screen === 'analytics' && (
             <div ref={analyticsRef}>
-              <div className="export-toolbar" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-                <ExportMenu
-                  filename={`${organisationContext}-${surveyContext}-${analysisScopeLabel}-analytics`.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'survey-analytics'}
-                  options={analyticsExportOptions}
+              <div className="border-b border-[#DFE6EE] bg-white px-5 py-3 md:px-7">
+                <Tabs value={analyticsTab} onValueChange={setAnalyticsTab} className="w-full gap-0">
+                  <TabsList
+                    aria-label="Analytics sections"
+                    className="grid! h-auto! min-h-14 w-full! grid-cols-1 gap-1.5 overflow-hidden rounded-xl border border-[#DFE6EE] bg-[#F4F7FA] p-1.5 sm:grid-cols-3"
+                  >
+                    <TabsTrigger
+                      value="responses"
+                      className="h-full! min-h-10 min-w-0 gap-2 self-stretch rounded-lg border-0 px-2 py-2 text-[12px] font-semibold text-[#7C8EA5] shadow-none after:hidden hover:bg-white/70 hover:text-[#0D1F3C] data-active:bg-white data-active:text-[#0D1F3C] data-active:shadow-[0_2px_8px_rgba(13,31,60,0.08)] sm:text-[13px]"
+                    >
+                      <BarChart3 className="size-4 shrink-0" data-icon="inline-start" />
+                      <span className="min-w-0 truncate">Response Analytics</span>
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="engagement"
+                      className="h-full! min-h-10 min-w-0 gap-2 self-stretch rounded-lg border-0 px-2 py-2 text-[12px] font-semibold text-[#7C8EA5] shadow-none after:hidden hover:bg-white/70 hover:text-[#0D1F3C] data-active:bg-white data-active:text-[#0D1F3C] data-active:shadow-[0_2px_8px_rgba(13,31,60,0.08)] sm:text-[13px]"
+                    >
+                      <MailCheck className="size-4 shrink-0" data-icon="inline-start" />
+                      <span className="min-w-0 truncate">Engagement Analytics</span>
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="themes"
+                      className="h-full! min-h-10 min-w-0 gap-2 self-stretch rounded-lg border-0 px-2 py-2 text-[12px] font-semibold text-[#7C8EA5] shadow-none after:hidden hover:bg-white/70 hover:text-[#0D1F3C] data-active:bg-white data-active:text-[#0D1F3C] data-active:shadow-[0_2px_8px_rgba(13,31,60,0.08)] sm:text-[13px]"
+                    >
+                      <MessageSquareText className="size-4 shrink-0" data-icon="inline-start" />
+                      <span className="min-w-0 truncate">Client Themes</span>
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+
+              <section className="p-5 md:p-7">
+                <div className="page-hero">
+                  <div className="hero-title">Analytics</div>
+                  <div className="hero-sub">Explore response results and participant engagement separately.</div>
+                </div>
+
+              {analyticsTab === 'engagement' && (
+                <SurveyEngagementSummary
+                  organisationId={organisationScope === ALL_ORGANISATIONS ? null : organisationScope}
+                  surveyId={surveyScope === ALL_SURVEYS ? null : surveyScope}
+                  scopeLabel={`${organisationContext} · ${surveyContext}`}
                 />
-              </div>
-              <div className="page-hero">
-                <div className="hero-title">Analytics</div>
-                <div className="hero-sub">Per-question analysis — scores, distributions, choices, and open responses.</div>
-              </div>
+              )}
 
-              <SurveyEngagementSummary
-                organisationId={organisationScope === ALL_ORGANISATIONS ? null : organisationScope}
-                surveyId={survey?.id || null}
-                scopeLabel={`${organisationContext} · ${surveyContext}`}
-              />
+              {analyticsTab === 'themes' && (
+                surveyScope === ALL_SURVEYS ? (
+                  <Card className="w-full items-stretch border-[#DCE5EF] p-8 text-center">
+                    <div className="text-lg font-extrabold text-[#0D1F3C]">Select a survey to manage client themes</div>
+                    <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#647A96]">
+                      Client themes are curated and published for one survey at a time. Choose a survey from the global selector above.
+                    </p>
+                  </Card>
+                ) : (
+                  <ResultThemeManager
+                    surveyId={surveyScope}
+                    surveyTitle={selectedManagedSurvey?.title || survey?.title || null}
+                  />
+                )
+              )}
 
-              <ResultThemeManager
-                surveyId={survey?.id || null}
-                surveyTitle={survey?.title || null}
-              />
+              {analyticsTab === 'responses' && (
+                <>
+                  <div className="export-toolbar" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+                    <ExportMenu
+                      filename={`${organisationContext}-${surveyContext}-${analysisScopeLabel}-analytics`.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'survey-analytics'}
+                      options={analyticsExportOptions}
+                    />
+                  </div>
 
-              {reportableResponses.length === 0 ? (
+                  {reportableResponses.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '80px 24px', color: 'var(--text3)' }}>
                   <div style={{ fontSize: 52, marginBottom: 16 }}>📊</div>
                   <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--navy)', marginBottom: 8 }}>No Responses Yet</div>
@@ -2895,7 +2994,10 @@ export default function ConsultantPortal() {
                     <QuestionAnalyticsCard key={q.id} q={q} responses={analyticsScopeResponses} />
                   ))}
                 </>
+                  )}
+                </>
               )}
+              </section>
             </div>
           )}
 

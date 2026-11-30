@@ -71,6 +71,12 @@ function metadata(payload: PostmarkPayload): Record<string, unknown> {
     : {}
 }
 
+function objectValue(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {}
+}
+
 function surveyEmailType(value: unknown): SurveyEmailType | null {
   switch (clean(value).toLowerCase()) {
     case 'survey-invitation': return 'invitation'
@@ -131,6 +137,29 @@ function safeDetails(
   if (messageStream) details.message_stream = messageStream
   if (tag) details.tag = tag
 
+  const platform = clean(payload.Platform)
+  const client = objectValue(payload.Client)
+  const operatingSystem = objectValue(payload.OS)
+  const geo = objectValue(payload.Geo)
+  const clientFamily = clean(client.Family)
+  const clientCompany = clean(client.Company)
+  const osFamily = clean(operatingSystem.Family)
+  const osCompany = clean(operatingSystem.Company)
+  const countryCode = clean(geo.CountryISOCode)
+  const country = clean(geo.Country)
+  const regionCode = clean(geo.RegionISOCode)
+  const region = clean(geo.Region)
+
+  if (platform) details.platform = platform.slice(0, 40)
+  if (clientFamily) details.client_family = clientFamily.slice(0, 80)
+  if (clientCompany) details.client_company = clientCompany.slice(0, 80)
+  if (osFamily) details.os_family = osFamily.slice(0, 80)
+  if (osCompany) details.os_company = osCompany.slice(0, 80)
+  if (countryCode) details.country_code = countryCode.slice(0, 8)
+  if (country) details.country = country.slice(0, 80)
+  if (regionCode) details.region_code = regionCode.slice(0, 16)
+  if (region) details.region = region.slice(0, 100)
+
   if (event.eventType === 'open' && typeof payload.FirstOpen === 'boolean') {
     details.first_open = payload.FirstOpen
   }
@@ -141,9 +170,17 @@ function safeDetails(
   if (event.eventType === 'bounce') {
     const bounceType = clean(payload.Type)
     const bounceName = clean(payload.Name)
+    const bounceTypeCode = Number(payload.TypeCode)
     if (bounceType) details.bounce_type = bounceType.slice(0, 80)
     if (bounceName) details.bounce_name = bounceName.slice(0, 120)
+    if (Number.isFinite(bounceTypeCode)) details.bounce_type_code = bounceTypeCode
     if (typeof payload.Inactive === 'boolean') details.inactive = payload.Inactive
+  }
+  if (event.eventType === 'spam_complaint') {
+    const complaintType = clean(payload.Type)
+    const complaintName = clean(payload.Name)
+    if (complaintType) details.complaint_type = complaintType.slice(0, 80)
+    if (complaintName) details.complaint_name = complaintName.slice(0, 120)
   }
   if (event.eventType === 'subscription_change') {
     const suppressionReason = clean(payload.SuppressionReason)
