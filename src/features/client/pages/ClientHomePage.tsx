@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarClock, CheckCircle2, Clock3, ClipboardList, Minus, TrendingUp } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Bell, CalendarClock, CheckCircle2, Clock3, ClipboardList, Minus, TrendingUp } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { getEffectiveSurveyStatus } from '@/features/survey/utils/surveyStatus'
 import type { ClientCultureScore } from '@/features/client/hooks/useClientCultureScoreHistory'
+import type { NewsUpdate } from '@/features/news/types'
 
 type ClientSurvey = {
   id: string
@@ -21,6 +22,8 @@ type ClientHomePageProps = {
   cultureScoreHistory: ClientCultureScore[]
   cultureScoreLoading: boolean
   cultureScoreError: string | null
+  unreadNewsCount: number
+  latestNewsUpdate: NewsUpdate | null
 }
 
 const DAY_MS = 86_400_000
@@ -50,6 +53,8 @@ export default function ClientHomePage({
   cultureScoreHistory,
   cultureScoreLoading,
   cultureScoreError,
+  unreadNewsCount,
+  latestNewsUpdate,
 }: ClientHomePageProps) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -83,6 +88,10 @@ export default function ClientHomePage({
   const ScoreTrendIcon = scoreChange == null || scoreChange === 0
     ? Minus
     : scoreChange > 0 ? ArrowUpRight : ArrowDownRight
+  const activeSurveyCount = surveys.filter((item) =>
+    getEffectiveSurveyStatus(item, now) === 'live' &&
+    !item.clientRespondent?.submitted_at,
+  ).length
 
   return (
     <div className="space-y-6">
@@ -94,6 +103,27 @@ export default function ClientHomePage({
         <p className="mt-3 max-w-2xl text-sm leading-6 text-white/65">
           View your current survey, see what is coming next and keep track of your participation.
         </p>
+      </section>
+
+      <section className="grid gap-4 md:grid-cols-3" aria-label="Client dashboard summary">
+        <Card className="border-[#DCE5EF] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
+          <CardContent className="flex items-start gap-4 p-5">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF4FB] text-[#2479AF]"><ClipboardList className="size-5" /></div>
+            <div><div className="text-3xl font-extrabold text-[#0D1F3C]">{activeSurveyCount}</div><div className="mt-1 text-sm font-bold text-[#526A88]">Active surveys</div><p className="mt-1 text-xs leading-5 text-[#8A9BB0]">Open and available to complete</p></div>
+          </CardContent>
+        </Card>
+        <Card className="border-[#DCE5EF] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
+          <CardContent className="flex items-start gap-4 p-5">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#E5F8F5] text-[#0A8A7E]"><TrendingUp className="size-5" /></div>
+            <div><div className="text-3xl font-extrabold text-[#0A8A7E]">{latestCultureScore ? `${latestCultureScore.score}%` : '—'}</div><div className="mt-1 text-sm font-bold text-[#526A88]">Overall culture score</div><p className="mt-1 line-clamp-1 text-xs leading-5 text-[#8A9BB0]">{latestCultureScore?.surveyTitle || 'No eligible result yet'}</p></div>
+          </CardContent>
+        </Card>
+        <Card className="border-[#DCE5EF] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
+          <CardContent className="flex items-start gap-4 p-5">
+            <div className="relative flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF5E8] text-[#B87524]"><Bell className="size-5" />{unreadNewsCount > 0 && <span className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-white bg-[#E8563A]" />}</div>
+            <div><div className="text-3xl font-extrabold text-[#0D1F3C]">{unreadNewsCount}</div><div className="mt-1 text-sm font-bold text-[#526A88]">New updates</div><p className="mt-1 line-clamp-1 text-xs leading-5 text-[#8A9BB0]">{latestNewsUpdate?.title || 'No announcements published'}</p></div>
+          </CardContent>
+        </Card>
       </section>
 
       <Card className="overflow-hidden border-[#DCE5EF] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">

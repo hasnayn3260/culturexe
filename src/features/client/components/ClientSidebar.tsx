@@ -3,14 +3,15 @@ import ConsultantSidebar, {
 } from '@/features/navigation/components/ConsultantSidebar'
 import CultureXeMark from '@/features/navigation/components/CultureXeMark'
 
-export type ClientScreen = 'home' | 'active-surveys' | 'profile'
+export type ClientScreen = 'home' | 'active-surveys' | 'news-updates' | 'profile'
 
 type ClientSidebarProps = {
   screen: ClientScreen
   onScreenChange: (screen: ClientScreen) => void
+  unreadNewsCount?: number
 }
 
-export default function ClientSidebar({ screen, onScreenChange }: ClientSidebarProps) {
+export default function ClientSidebar({ screen, onScreenChange, unreadNewsCount = 0 }: ClientSidebarProps) {
   return (
     <ConsultantSidebar
       variant="client"
@@ -19,10 +20,12 @@ export default function ClientSidebar({ screen, onScreenChange }: ClientSidebarP
         if (
           nextScreen === 'home' ||
           nextScreen === 'active-surveys' ||
+          nextScreen === 'news-updates' ||
           nextScreen === 'profile'
         ) onScreenChange(nextScreen)
       }}
       logo={<span className="fluid-breathe"><CultureXeMark size={38} id="client-sidebar-logo" /></span>}
+      navigationBadges={{ 'news-updates': unreadNewsCount }}
     />
   )
 }

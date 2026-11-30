@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   MonitorUp,
+  Newspaper,
   Settings,
   SlidersHorizontal,
   UserRound,
@@ -51,6 +52,7 @@ export type ConsultantScreen =
   | 'analytics'
   | 'organisations'
   | 'clients'
+  | 'news-updates'
   | 'profile'
   | 'settings'
 
@@ -59,6 +61,7 @@ type ConsultantSidebarProps = {
   onScreenChange: (screen: ConsultantScreen) => void
   logo: ReactNode
   variant?: 'consultant' | 'client'
+  navigationBadges?: Record<string, number>
 }
 
 type ConsultantAuth = {
@@ -90,6 +93,14 @@ const NAVIGATION_GROUPS = [
     ],
   },
   {
+    key: 'client-content',
+    label: 'Client Portal Content',
+    icon: Newspaper,
+    items: [
+      { key: 'news-updates', label: 'News & Updates', icon: Newspaper },
+    ],
+  },
+  {
     key: 'configuration',
     label: 'Configuration',
     icon: SlidersHorizontal,
@@ -114,6 +125,7 @@ const CLIENT_NAVIGATION_GROUPS = [
     items: [
       { key: 'home', label: 'Home', icon: LayoutDashboard },
       { key: 'active-surveys', label: 'Active Surveys', icon: ClipboardList },
+      { key: 'news-updates', label: 'News & Updates', icon: Newspaper },
     ],
   },
 ] as const
@@ -144,12 +156,14 @@ export default function ConsultantSidebar({
   onScreenChange,
   logo,
   variant = 'consultant',
+  navigationBadges = {},
 }: ConsultantSidebarProps) {
   const { isMobile, state } = useSidebar()
   const auth = useAuth() as unknown as ConsultantAuth
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     'consultant-dashboard': true,
     'survey-management': true,
+    'client-content': true,
     configuration: true,
     'client-portal': true,
   })
@@ -269,7 +283,14 @@ export default function ConsultantSidebar({
                               } rounded-[9px] text-[13.5px] font-medium text-white/65 hover:bg-white/[0.07] hover:text-white data-active:bg-[#16B8C1] data-active:font-semibold data-active:text-white [&_svg]:text-white/65 data-active:[&_svg]:text-white`}
                             >
                               <item.icon />
-                              {!isCollapsed && <span>{item.label}</span>}
+                              {!isCollapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+                              {(navigationBadges[item.key] || 0) > 0 && (
+                                <span className={isCollapsed
+                                  ? 'absolute top-1 right-1 size-2 rounded-full bg-[#FF8B73]'
+                                  : 'ml-auto min-w-5 rounded-full bg-[#FF8B73] px-1.5 text-center text-[10px] leading-5 font-extrabold text-white'}>
+                                  {isCollapsed ? '' : Math.min(navigationBadges[item.key] || 0, 99)}
+                                </span>
+                              )}
                             </SidebarMenuButton>
                           </SidebarMenuItem>
                           )

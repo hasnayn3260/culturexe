@@ -68,3 +68,37 @@ Resume point:
   validator checks passed with `issue_count = 0`, including access, fixed search
   path, stable codes and preservation of submission timing.
 - TypeScript, the production build and all 43 automated tests pass.
+
+## CXW-24 client News & Updates — 30 November 2026
+
+- Added the three non-clickable client dashboard summaries: active surveys,
+  latest eligible culture score, and unread news updates.
+- Added a client News & Updates sidebar tab with an unread badge.
+- Client announcements are ordered newest first, remain available after reading,
+  open into a full announcement view, and are marked read per user.
+- Added consultant/admin News & Updates management without changing the existing
+  survey, organisation, client, profile, settings or selector workflows.
+- Staff can create, edit, publish, unpublish and delete updates and target one or
+  multiple active organisations.
+- Added migration `20261130090000_client_news_updates.sql` with organisation-scoped
+  RLS, per-user read receipts, atomic staff saves, fixed search paths and no
+  anonymous access.
+- Migration `20261130090000_client_news_updates.sql` was applied. Its table,
+  constraint, RLS, policy and access checks passed; the secured-function check
+  identified that the live database had received the migration before those
+  functions were added.
+- Follow-up `20261130091000_secure_news_functions.sql` was applied. All five
+  checks in `validate_secure_news_functions.sql` passed with `issue_count = 0`,
+  covering function existence, fixed search paths, security-definer execution,
+  authenticated access, anonymous denial and secured client policies.
+- The follow-up also requested an immediate PostgREST schema-cache reload so
+  consultant saves can resolve `save_news_update`.
+- A live save then exposed that the legacy `get_my_role()` and `get_my_org()`
+  helpers contain search-path-dependent `profiles` references. Added forward-only
+  repair `20261130092000_fix_news_profile_lookup.sql`; it makes both news
+  functions query `public.profiles` directly while retaining their fixed empty
+  search paths and execution grants. Run it, then run
+  `validate_fix_news_profile_lookup.sql`; all three checks must pass.
+- Tightened the shared file-error classifier so the word `profiles` cannot be
+  mistaken for `file`. Missing-relation SQL errors are now suppressed as
+  `CXE-SRV-001` rather than exposing database details in a `CXE-FILE-001` toast.

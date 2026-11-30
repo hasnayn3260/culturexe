@@ -22,6 +22,7 @@ import SurveyUsersTable, { sortSurveyUsers } from '../features/survey/components
 import UsersPage from '../features/users/pages/UsersPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import SettingsPage from '../features/profile/pages/SettingsPage'
+import NewsManagementPage from '../features/news/pages/NewsManagementPage'
 import PercentageBar from '../features/analytics/components/PercentageBar'
 import ScoreBar from '../features/analytics/components/ScoreBar'
 import AnalysisScopeFilter from '../features/analytics/components/AnalysisScopeFilter'
@@ -2200,7 +2201,7 @@ export default function ConsultantPortal() {
         <div className="consultant-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
-            <div className="page-title">{{ dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
+            <div className="page-title">{{ dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
           </div>
           {!['profile', 'settings'].includes(screen) && <div className="topbar-right">
             <label className="sr-only" htmlFor="global-organisation-scope">
@@ -2228,7 +2229,7 @@ export default function ConsultantPortal() {
           </div>}
         </div>
 
-        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'survey' || screen === 'survey-templates' ? '!p-0' : ''}`}>
+        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'survey' || screen === 'survey-templates' ? '!p-0' : ''}`}>
 
           {/* ════════ DASHBOARD ════════ */}
           {screen === 'dashboard' && (
@@ -2874,6 +2875,9 @@ export default function ConsultantPortal() {
 
           {/* ════════ CLIENTS / USER MANAGEMENT ════════ */}
           {screen === 'clients' && <UsersPage />}
+
+          {/* ════════ CLIENT NEWS & UPDATES ════════ */}
+          {screen === 'news-updates' && <NewsManagementPage />}
 
           {/* ════════ PERSONAL PROFILE ════════ */}
           {screen === 'profile' && (

@@ -36,7 +36,7 @@ export type NormalisedError = {
   technicalMessage?: string
 }
 
-const TECHNICAL_MESSAGE_PATTERN = /(?:postgres|postgrest|supabase|authretryable|fetcherror|sqlstate|violates|constraint|stack|\{\}|\[object object\]|http\s*5\d\d)/i
+const TECHNICAL_MESSAGE_PATTERN = /(?:postgres|postgrest|supabase|authretryable|fetcherror|sqlstate|relation\s+.+\s+does not exist|violates|constraint|stack|\{\}|\[object object\]|http\s*5\d\d)/i
 
 export function isCultureXeErrorCode(value: unknown): value is CultureXeErrorCode {
   return typeof value === 'string' && value in ERROR_CATALOG
@@ -73,10 +73,10 @@ export function classifyError(input: {
   else if (/survey/.test(lower) && /(not.*accept|closed|not live)/.test(lower)) code = 'CXE-SUR-002'
   else if (/survey/.test(lower) && /(invalid|expired).*(link|token)|(?:link|token).*(invalid|expired)/.test(lower)) code = 'CXE-SUR-001'
   else if (/(postmark|email).*(send|deliver|failed)|(?:send|deliver).*email/.test(lower)) code = 'CXE-EMAIL-001'
-  else if (/file|upload/.test(lower)) code = 'CXE-FILE-001'
+  else if (/\bfile\b|\bfiles\b|\bupload(?:ed|ing|s)?\b/.test(lower)) code = 'CXE-FILE-001'
   else if (sourceCode === '23505') code = 'CXE-DATA-002'
   else if (sourceCode === '23503' || sourceCode === '23514') code = 'CXE-VAL-001'
-  else if (/^(?:PGRST|AUTH)/i.test(sourceCode)) code = 'CXE-SRV-001'
+  else if (/^(?:PGRST|AUTH)/i.test(sourceCode) || sourceCode === '42P01') code = 'CXE-SRV-001'
   else if (status === 401) code = /expired|session/.test(lower) ? 'CXE-AUTH-002' : 'CXE-AUTH-001'
   else if (status === 403) code = 'CXE-AUTH-003'
   else if (status === 404) code = 'CXE-DATA-001'

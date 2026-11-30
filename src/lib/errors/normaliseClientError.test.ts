@@ -35,3 +35,14 @@ test('keeps safe local validation text and adds a support reference', () => {
   assert.match(message, /^Select at least one user\./)
   assert.match(message, /CXE-VAL-001 · Ref CX-/)
 })
+
+test('does not mistake profiles for a file-processing error', () => {
+  const error = normaliseClientError({
+    message: 'relation "profiles" does not exist',
+    code: '42P01',
+  })
+
+  assert.equal(error.code, 'CXE-SRV-001')
+  assert.equal(error.message, 'Something went wrong while processing your request.')
+  assert.doesNotMatch(userErrorMessage(error), /relation|profiles/i)
+})

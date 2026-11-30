@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../hooks/useAuth'
 import { useClientSurvey } from '../hooks/useClientSurvey'
 import { useClientCultureScoreHistory } from '../hooks/useClientCultureScoreHistory'
+import { useClientNewsUpdates } from '../../news/hooks/useClientNewsUpdates'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '../../../components/ui/sidebar'
 import {
   Select,
@@ -16,6 +17,7 @@ import ProfilePage from '../../profile/pages/ProfilePage'
 import ClientSidebar from '../components/ClientSidebar'
 import ClientHomePage from './ClientHomePage'
 import ClientActiveSurveysPage from './ClientActiveSurveysPage'
+import ClientNewsUpdatesPage from '../../news/pages/ClientNewsUpdatesPage'
 import '../../../portals/consultant.css'
 import {
   SURVEY_FILE_ACCEPT,
@@ -300,6 +302,13 @@ export default function ClientPortal() {
     loading: cultureScoreLoading,
     error: cultureScoreError,
   } = useClientCultureScoreHistory(Boolean(user?.id && profile?.org_id))
+  const {
+    updates: newsUpdates,
+    unreadCount: unreadNewsCount,
+    loading: newsLoading,
+    error: newsError,
+    markViewed: markNewsViewed,
+  } = useClientNewsUpdates(user?.id, profile?.org_id)
 
   const [answers,     setAnswers]     = useState({})
   const [page,        setPage]        = useState(0)
@@ -477,15 +486,16 @@ export default function ClientPortal() {
         }}
       >
         <ClientSidebar
-          screen={screen === 'profile' ? 'profile' : screen === 'active-surveys' ? 'active-surveys' : 'home'}
+          screen={screen === 'profile' ? 'profile' : screen === 'active-surveys' ? 'active-surveys' : screen === 'news-updates' ? 'news-updates' : 'home'}
           onScreenChange={(nextScreen) => setScreen(nextScreen)}
+          unreadNewsCount={unreadNewsCount}
         />
         <SidebarInset className="consultant-main bg-[var(--bg)]">
           <div className="consultant-topbar">
             <div className="flex min-w-0 items-center gap-3">
               <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
               <div className="shrink-0 text-lg font-extrabold text-[#0D1F3C]">
-                {screen === 'profile' ? 'My Profile' : screen === 'active-surveys' ? 'Active Surveys' : screen === 'survey' ? 'Survey' : screen === 'complete' ? 'Survey complete' : 'Home'}
+                {screen === 'profile' ? 'My Profile' : screen === 'active-surveys' ? 'Active Surveys' : screen === 'news-updates' ? 'News & Updates' : screen === 'survey' ? 'Survey' : screen === 'complete' ? 'Survey complete' : 'Home'}
               </div>
               {availableSurveys.length > 0 && (
                 <div className="hidden min-w-0 border-l border-[#E8EFF5] pl-3 sm:block sm:w-[320px]">
@@ -540,6 +550,8 @@ export default function ClientPortal() {
             cultureScoreHistory={cultureScoreHistory}
             cultureScoreLoading={cultureScoreLoading}
             cultureScoreError={cultureScoreError}
+            unreadNewsCount={unreadNewsCount}
+            latestNewsUpdate={newsUpdates[0] || null}
           />
         )}
 
@@ -548,6 +560,16 @@ export default function ClientPortal() {
           <ClientActiveSurveysPage
             surveys={availableSurveys}
             onOpenSurvey={openSurvey}
+          />
+        )}
+
+        {/* ════════ NEWS & UPDATES ════════ */}
+        {screen === 'news-updates' && (
+          <ClientNewsUpdatesPage
+            updates={newsUpdates}
+            loading={newsLoading}
+            error={newsError}
+            onView={markNewsViewed}
           />
         )}
 
