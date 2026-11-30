@@ -338,6 +338,7 @@ export default function ClientPortal() {
     themes: historicalThemes,
     loading: historicalResultsLoading,
     error: historicalResultsError,
+    themeError: historicalThemeError,
   } = useClientHistoricalResults(
     Boolean(screen === 'historical-results' && user?.id && effectiveOrganisationId),
     isReadOnlyPreview ? effectiveOrganisationId : null,
@@ -651,6 +652,7 @@ export default function ClientPortal() {
             themes={historicalThemes}
             loading={historicalResultsLoading}
             error={historicalResultsError}
+            themeError={historicalThemeError}
             previewMode={isReadOnlyPreview}
           />
         )}

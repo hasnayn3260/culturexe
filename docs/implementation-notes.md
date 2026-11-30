@@ -143,8 +143,12 @@ Resume point:
   closed full-model Culture assessments; 360° assessments remain isolated.
 - Added a survey selector with an All surveys response-weighted average.
 - Added aggregate dimension scores, per-survey historical score badges and
-  open-response theme coverage. Theme coverage exposes only configured theme
-  labels, prompt counts and response counts—never comment text or identities.
+  responsive SVG line graphs. With All surveys selected, Culture and 360°
+  profiles are shown side by side and are never combined into one score.
+- Replaced basic open-response coverage with staff-curated theme summaries.
+  Consultants can save a theme as a staff-only draft or explicitly publish it;
+  clients receive only published, de-identified aggregate summaries. Raw
+  comments and respondent identities remain in the existing staff analytics.
 - Real clients can see aggregate history only for surveys to which they were
   explicitly assigned. Super admins can select an organisation only through the
   read-only Client Portal Preview.
@@ -153,3 +157,8 @@ Resume point:
   `issue_count = 0`, covering function existence, fixed security settings,
   assignment/super-admin scope, anonymous denial, aggregate-only output and
   separation of Culture and 360° assessments.
+- Migration `20261130102000_curated_result_themes.sql` was applied. All seven
+  checks in `validate_curated_result_themes.sql` passed with `issue_count = 0`,
+  covering table/function existence, fixed security settings, anonymous denial,
+  assignment/super-admin preview scope, published-only client output and
+  exclusion of raw answer/identity fields.

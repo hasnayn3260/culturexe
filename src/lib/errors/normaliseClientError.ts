@@ -1,6 +1,7 @@
 import {
   classifyError,
   formatUserError,
+  isCultureXeErrorCode,
   type CultureXeErrorCode,
   type NormalisedError,
 } from '../../../shared/errorCatalog.ts'
@@ -29,6 +30,27 @@ export function normaliseClientError(
   if (error instanceof CultureXeClientError) return error.normalised
 
   const record = errorRecord(error)
+  // reportClientError dispatches an already-normalised object to the global
+  // toast provider. Preserve its workflow-specific safe message rather than
+  // classifying it a second time and replacing it with a generic catalogue
+  // message. The technical detail remains console-only.
+  if (
+    record &&
+    isCultureXeErrorCode(record.code) &&
+    typeof record.message === 'string' &&
+    typeof record.reference === 'string' &&
+    /^CX-[A-Z0-9-]+$/.test(record.reference) &&
+    Object.prototype.hasOwnProperty.call(record, 'technicalMessage')
+  ) {
+    return {
+      code: record.code,
+      message: record.message.trim(),
+      reference: record.reference,
+      ...(typeof record.technicalMessage === 'string'
+        ? { technicalMessage: record.technicalMessage }
+        : {}),
+    }
+  }
   const rawMessage = typeof error === 'string'
     ? error
     : record?.error ?? record?.message ?? fallback

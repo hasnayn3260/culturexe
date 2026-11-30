@@ -23,6 +23,7 @@ import UsersPage from '../features/users/pages/UsersPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import SettingsPage from '../features/profile/pages/SettingsPage'
 import NewsManagementPage from '../features/news/pages/NewsManagementPage'
+import ResultThemeManager from '../features/client/components/ResultThemeManager'
 import PercentageBar from '../features/analytics/components/PercentageBar'
 import ScoreBar from '../features/analytics/components/ScoreBar'
 import AnalysisScopeFilter from '../features/analytics/components/AnalysisScopeFilter'
@@ -2743,6 +2744,11 @@ export default function ConsultantPortal() {
                 <div className="hero-title">Analytics</div>
                 <div className="hero-sub">Per-question analysis — scores, distributions, choices, and open responses.</div>
               </div>
+
+              <ResultThemeManager
+                surveyId={survey?.id || null}
+                surveyTitle={survey?.title || null}
+              />
 
               {reportableResponses.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '80px 24px', color: 'var(--text3)' }}>

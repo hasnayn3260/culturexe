@@ -69,3 +69,16 @@ test('suppresses PostgREST schema-cache details and uses workflow context', () =
   )
   assert.doesNotMatch(userErrorMessage(error), /schema cache|list_organisation/i)
 })
+
+test('keeps the contextual message when a normalised error reaches the toast provider', () => {
+  const once = normaliseClientError({
+    message: 'Could not find the function public.list_client_theme_summaries in the schema cache',
+    code: 'PGRST202',
+  }, 'Published result themes are not enabled yet. Ask an administrator to complete the latest database update.')
+
+  const twice = normaliseClientError(once)
+  assert.equal(twice.message, once.message)
+  assert.equal(twice.code, 'CXE-SRV-002')
+  assert.equal(twice.reference, once.reference)
+  assert.doesNotMatch(userErrorMessage(twice), /Something went wrong/i)
+})
