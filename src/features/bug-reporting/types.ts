@@ -46,6 +46,8 @@ export type BugReport = {
   status_changed_at: string
   resolved_at: string | null
   closed_at: string | null
+  archived_at: string | null
+  archived_by: string | null
   occurred_at: string
   created_at: string
   updated_at: string

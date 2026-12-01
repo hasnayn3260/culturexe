@@ -326,6 +326,8 @@ async function createAutomaticReport(request: Request, auth: Authenticated): Pro
       last_seen_at: now,
       occurred_at: now,
       updated_at: now,
+      archived_at: null,
+      archived_by: null,
       description: technicalMessage,
       status_code: code,
       diagnostic_context: diagnostics,
@@ -416,10 +418,33 @@ async function updateReport(request: Request, auth: Authenticated): Promise<Resp
   if (!STAFF_ROLES.has(auth.profile.role || '')) return json({ error: 'Staff access is required.' }, 403)
   const input = objectValue(await request.json())
   const id = text(input.id, 50)
+  const action = text(input.action, 30)
+  if (!UUID_PATTERN.test(id)) return json({ error: 'Select a valid issue report.' }, 400)
+  if (action === 'archive' || action === 'restore') {
+    const currentResult = await auth.admin.from('bug_reports').select('id,archived_at').eq('id', id).maybeSingle()
+    if (currentResult.error) throw currentResult.error
+    if (!currentResult.data) return json({ error: 'The issue report could not be found.' }, 404)
+    const archived = action === 'archive'
+    const alreadyMatches = archived === Boolean(currentResult.data.archived_at)
+    const updated = await auth.admin.from('bug_reports').update({
+      archived_at: archived ? new Date().toISOString() : null,
+      archived_by: archived ? auth.user.id : null,
+      updated_at: new Date().toISOString(),
+    }).eq('id', id).select('*, organisations(name), bug_report_attachments(id,original_name,content_type,size_bytes,storage_path,created_at)').single()
+    if (updated.error) throw updated.error
+    if (!alreadyMatches) {
+      await addEvent(auth.admin, id, {
+        actor_id: auth.user.id,
+        event_type: archived ? 'archived' : 'restored',
+        details: { archived },
+      })
+    }
+    return json({ report: await withSignedAttachments(auth.admin, updated.data) })
+  }
   const status = text(input.status, 30) as BugStatus
   const supportNote = optionalText(input.supportNote, 5000)
   const duplicateOf = optionalText(input.duplicateOf, 50)
-  if (!UUID_PATTERN.test(id) || !STATUSES.has(status)) return json({ error: 'Select a valid report and status.' }, 400)
+  if (!STATUSES.has(status)) return json({ error: 'Select a valid report and status.' }, 400)
   if (status === 'duplicate' && (!duplicateOf || !UUID_PATTERN.test(duplicateOf) || duplicateOf === id)) return json({ error: 'Select the original report for this duplicate.' }, 400)
   const currentResult = await auth.admin.from('bug_reports').select('*').eq('id', id).maybeSingle()
   if (currentResult.error) throw currentResult.error

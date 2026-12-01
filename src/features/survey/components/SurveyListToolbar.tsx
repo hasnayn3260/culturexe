@@ -157,21 +157,6 @@ export default function SurveyListToolbar({
         </select>
 
         <select
-          value={filters.archiveStatus}
-          onChange={(event) =>
-            update(
-              'archiveStatus',
-              event.target.value as SurveyListFilters['archiveStatus'],
-            )}
-          aria-label="Filter surveys by archive status"
-          className={`${selectClassName} w-[145px]`}
-        >
-          <option value="active">Current</option>
-          <option value="archived">Archived</option>
-          <option value="all">Current and archived</option>
-        </select>
-
-        <select
           value={filters.runYear}
           onChange={(event) =>
             update(

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportClientError } from '@/lib/errors/normaliseClientError'
 import supabase from '@/lib/supabaseClient'
 
-import { listBugReports, updateBugReport } from '../services/bugReportsClient'
+import { listBugReports, setBugReportArchived, updateBugReport } from '../services/bugReportsClient'
 import type { BugReport, BugReportStatus } from '../types'
 
 export function useBugReports() {
@@ -65,5 +65,23 @@ export function useBugReports() {
     }
   }, [])
 
-  return { reports, loading, saving, error, refetch, update }
+  const setArchived = useCallback(async (input: { id: string; archived: boolean }) => {
+    setSaving(true)
+    try {
+      const result = await setBugReportArchived(input)
+      setReports((current) => current.map((report) =>
+        report.id === result.report.id ? result.report : report))
+      return result
+    } catch (requestError) {
+      reportClientError(
+        requestError,
+        input.archived ? 'The issue could not be archived.' : 'The issue could not be restored.',
+      )
+      throw requestError
+    } finally {
+      setSaving(false)
+    }
+  }, [])
+
+  return { reports, loading, saving, error, refetch, update, setArchived }
 }

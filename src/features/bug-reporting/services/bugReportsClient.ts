@@ -97,3 +97,11 @@ export async function updateBugReport(input: { id: string; status: BugReportStat
   const result = await request('PATCH', JSON.stringify(input))
   return { report: result.report as BugReport, warning: typeof result.warning === 'string' ? result.warning : undefined }
 }
+
+export async function setBugReportArchived(input: { id: string; archived: boolean }): Promise<{ report: BugReport }> {
+  const result = await request('PATCH', JSON.stringify({
+    id: input.id,
+    action: input.archived ? 'archive' : 'restore',
+  }))
+  return { report: result.report as BugReport }
+}

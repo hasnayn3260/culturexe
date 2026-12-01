@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Bug, CheckCircle2, Clock3, Copy, Download, Eye, RefreshCw, Search } from 'lucide-react'
+import {
+  Archive, ArchiveRestore, Bug, CheckCircle2, Clock3, Copy, Download, Eye, RefreshCw, Search,
+} from 'lucide-react'
 
 import { useToast } from '@/components/Toast'
 import { Badge } from '@/components/ui/badge'
@@ -16,6 +18,8 @@ import {
 
 import { useBugReports } from '../hooks/useBugReports'
 import type { BugReport, BugReportStatus } from '../types'
+
+type ArchiveFilter = 'current' | 'archived' | 'all'
 
 const STATUS_LABELS: Record<BugReportStatus, string> = {
   reported: 'Reported', investigating: 'Investigating', resolved: 'Resolved',
@@ -96,6 +100,8 @@ function markdownReport(report: BugReport) {
     status_changed_at: report.status_changed_at,
     resolved_at: report.resolved_at,
     closed_at: report.closed_at,
+    archived_at: report.archived_at,
+    archived_by: report.archived_by,
     occurred_at: report.occurred_at,
     created_at: report.created_at,
     updated_at: report.updated_at,
@@ -161,10 +167,11 @@ function downloadReport(report: BugReport) {
 
 export default function IssuesPage() {
   const showToast = useToast()
-  const { reports, loading, saving, error, refetch, update } = useBugReports()
+  const { reports, loading, saving, error, refetch, update, setArchived } = useBugReports()
   const [selected, setSelected] = useState<BugReport | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [archiveFilter, setArchiveFilter] = useState<ArchiveFilter>('current')
   const [status, setStatus] = useState<BugReportStatus>('reported')
   const [supportNote, setSupportNote] = useState('')
   const [duplicateOf, setDuplicateOf] = useState<string | null>(null)
@@ -172,20 +179,26 @@ export default function IssuesPage() {
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
     return reports.filter((report) => (
+      (archiveFilter === 'all'
+        || (archiveFilter === 'archived' ? Boolean(report.archived_at) : !report.archived_at)) &&
       (statusFilter === 'all' || report.status === statusFilter) &&
       (!query || [reportLabel(report), report.summary, report.reporter_name, report.reporter_email,
         report.organisations?.name, report.category].some((value) => value?.toLowerCase().includes(query)))
     ))
-  }, [reports, search, statusFilter])
+  }, [archiveFilter, reports, search, statusFilter])
 
-  const counts = useMemo(() => ({
-    total: reports.length,
-    open: reports.filter((report) => report.status === 'reported').length,
-    investigating: reports.filter((report) => report.status === 'investigating').length,
-    resolved: reports.filter((report) => report.status === 'resolved').length,
-    closed: reports.filter((report) => report.status === 'closed').length,
-    duplicate: reports.filter((report) => report.status === 'duplicate').length,
-  }), [reports])
+  const counts = useMemo(() => {
+    const current = reports.filter((report) => !report.archived_at)
+    return {
+      total: current.length,
+      archived: reports.length - current.length,
+      open: current.filter((report) => report.status === 'reported').length,
+      investigating: current.filter((report) => report.status === 'investigating').length,
+      resolved: current.filter((report) => report.status === 'resolved').length,
+      closed: current.filter((report) => report.status === 'closed').length,
+      duplicate: current.filter((report) => report.status === 'duplicate').length,
+    }
+  }, [reports])
 
   function openReport(report: BugReport) {
     setSelected(report)
@@ -213,6 +226,16 @@ export default function IssuesPage() {
     }
   }
 
+  async function toggleArchived(report: BugReport) {
+    const archived = !report.archived_at
+    try {
+      await setArchived({ id: report.id, archived })
+      showToast(`${reportLabel(report)} ${archived ? 'archived' : 'restored to the current queue'}.`)
+    } catch {
+      // Shared error handling already displays a support-coded message.
+    }
+  }
+
   const stats = [
     ['Total issues', counts.total, Bug], ['New reports', counts.open, Bug],
     ['Investigating', counts.investigating, Clock3], ['Resolved', counts.resolved, CheckCircle2],
@@ -227,31 +250,32 @@ export default function IssuesPage() {
         <Button variant="outline" onClick={() => void refetch()} disabled={loading}><RefreshCw className={loading ? 'animate-spin' : ''} /> Refresh</Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-        {stats.map(([label, value, Icon]) => <Card key={label} className="border-[#DCE5EF] shadow-none"><CardContent className="flex items-center gap-3 p-4"><span className="grid size-10 place-items-center rounded-xl bg-[#EAF8F6] text-[#0A8A7E]"><Icon className="size-5" /></span><div><div className="text-2xl font-extrabold text-[#0D1F3C]">{value}</div><div className="text-xs font-semibold text-[#7A8DA5]">{label}</div></div></CardContent></Card>)}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
+        {stats.map(([label, value, Icon]) => <Card key={label} className="w-full border-[#DCE5EF] shadow-none sm:w-auto sm:min-w-40"><CardContent className="flex items-center gap-2.5 p-3.5"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#EAF8F6] text-[#0A8A7E]"><Icon className="size-[18px]" /></span><div className="min-w-0"><div className="text-lg leading-none font-extrabold text-[#0D1F3C]">{value}</div><div className="mt-1 whitespace-nowrap text-xs font-semibold text-[#7A8DA5]">{label}</div></div></CardContent></Card>)}
       </div>
 
       <Card className="w-full min-w-0 overflow-hidden border-[#DCE5EF] shadow-none"><CardContent className="w-full min-w-0 p-0">
-        <div className="grid min-w-0 gap-3 border-b border-[#E5EBF2] p-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
+        <div className="grid min-w-0 gap-3 border-b border-[#E5EBF2] p-4 sm:grid-cols-[minmax(0,1fr)_12rem_12rem]">
           <div className="relative min-w-0 flex-1"><Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8A9BB0]" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search issue, reporter or organisation" className="w-full pl-9" /></div>
           <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value || 'all')}><SelectTrigger className="w-full shrink-0 sm:w-48"><SelectValue>{(value) => value === 'all' ? 'All statuses' : STATUS_LABELS[value as BugReportStatus]}</SelectValue></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{Object.entries(STATUS_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select>
+          <Select value={archiveFilter} onValueChange={(value) => setArchiveFilter((value || 'current') as ArchiveFilter)}><SelectTrigger className="w-full shrink-0 sm:w-48"><SelectValue>{(value) => value === 'archived' ? `Archived (${counts.archived})` : value === 'all' ? `All issues (${reports.length})` : `Current (${counts.total})`}</SelectValue></SelectTrigger><SelectContent><SelectItem value="current">Current ({counts.total})</SelectItem><SelectItem value="archived">Archived ({counts.archived})</SelectItem><SelectItem value="all">All issues ({reports.length})</SelectItem></SelectContent></Select>
         </div>
         {error && <div className="m-4 rounded-xl border border-[#FFD2C8] bg-[#FFF3F0] p-4 text-sm text-[#A44732]">Issue reports are unavailable. Use the reference in the notification when contacting support.</div>}
         {!error && loading && <div className="p-10 text-center text-sm text-[#7A8DA5]">Loading issue reports…</div>}
         {!error && !loading && filtered.length === 0 && <div className="p-10 text-center"><Bug className="mx-auto mb-3 size-8 text-[#9BADBF]" /><div className="font-bold text-[#0D1F3C]">No matching issues</div><div className="mt-1 text-sm text-[#7A8DA5]">New reports will appear here.</div></div>}
         {!error && !loading && filtered.length > 0 && (
-          <div className="w-full min-w-0 overflow-hidden">
+          <div className="max-h-[32.5rem] w-full min-w-0 overflow-auto overscroll-contain">
             <table className="w-full table-fixed text-left text-sm">
               <colgroup>
-                <col className="w-[21%]" />
+                <col className="w-[19%]" />
                 <col className="w-[12%]" />
                 <col className="w-[18%]" />
                 <col className="w-[13%]" />
                 <col className="w-[10%]" />
                 <col className="w-[14%]" />
-                <col className="w-[12%]" />
+                <col className="w-[14%]" />
               </colgroup>
-              <thead className="bg-[#F7F9FC] text-[11px] tracking-[0.12em] text-[#8295AC] uppercase">
+              <thead className="sticky top-0 z-10 bg-[#F7F9FC] text-[11px] tracking-[0.12em] text-[#8295AC] uppercase shadow-[0_1px_0_#E8EDF3]">
                 <tr>
                   <th className="px-5 py-3">Issue</th>
                   <th className="px-4 py-3">Organisation</th>
@@ -264,11 +288,12 @@ export default function IssuesPage() {
               </thead>
               <tbody className="divide-y divide-[#E8EDF3]">
                 {filtered.map((report) => (
-                  <tr key={report.id} className="hover:bg-[#FBFCFE]">
+                  <tr key={report.id} className="h-24 hover:bg-[#FBFCFE]">
                     <td className="min-w-0 px-5 py-4 align-middle">
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <span className="shrink-0 font-bold text-[#0D1F3C]">{reportLabel(report)}</span>
                         {isAutomatic(report) && <Badge variant="outline" className="shrink-0 border-[#BCD9EE] bg-[#EDF6FC] text-[#2479AF]">Automatic</Badge>}
+                        {report.archived_at && <Badge variant="outline" className="shrink-0 border-[#D9E1EA] bg-[#F2F5F8] text-[#52677F]">Archived</Badge>}
                       </div>
                       <div className="mt-1 truncate text-[#536A84]" title={report.summary}>{report.summary}</div>
                       {isAutomatic(report) && report.occurrence_count > 1 && <div className="mt-1 text-xs font-semibold text-[#8295AC]">{report.occurrence_count} occurrences</div>}
@@ -288,6 +313,7 @@ export default function IssuesPage() {
                       <div className="flex items-center justify-center gap-2 whitespace-nowrap">
                         <Button size="icon-sm" variant="outline" onClick={() => downloadReport(report)} aria-label={`Download ${reportLabel(report)} full report`} title="Download full report"><Download /></Button>
                         <Button size="icon-sm" variant="outline" onClick={() => openReport(report)} aria-label={`Review ${reportLabel(report)}`} title="Review issue"><Eye /></Button>
+                        <Button size="icon-sm" variant="outline" onClick={() => void toggleArchived(report)} disabled={saving} aria-label={`${report.archived_at ? 'Restore' : 'Archive'} ${reportLabel(report)}`} title={report.archived_at ? 'Restore to current queue' : 'Archive issue'}>{report.archived_at ? <ArchiveRestore /> : <Archive />}</Button>
                       </div>
                     </td>
                   </tr>

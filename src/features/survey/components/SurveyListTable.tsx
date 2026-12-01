@@ -40,6 +40,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
 import type {
+  SurveyListFilters,
   SurveyListItem,
   SurveyManagementTab,
   SurveySort,
@@ -51,7 +52,9 @@ type SurveyDestination = Exclude<SurveyManagementTab, 'list'>
 type SurveyListTableProps = {
   surveys: SurveyListItem[]
   loading: boolean
+  archiveStatus: SurveyListFilters['archiveStatus']
   sort: SurveySort
+  onArchiveStatusChange: (status: SurveyListFilters['archiveStatus']) => void
   onSortChange: (sort: SurveySort) => void
   onOpenSurvey: (
     survey: SurveyListItem,
@@ -165,7 +168,9 @@ function SortIcon({
 export default function SurveyListTable({
   surveys,
   loading,
+  archiveStatus,
   sort,
+  onArchiveStatusChange,
   onSortChange,
   onOpenSurvey,
   pendingSurveyId = null,
@@ -256,6 +261,23 @@ export default function SurveyListTable({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-semibold text-[#7C8EA5]" htmlFor="survey-list-archive-view">
+            View
+          </label>
+          <select
+            id="survey-list-archive-view"
+            value={archiveStatus}
+            onChange={(event) =>
+              onArchiveStatusChange(
+                event.target.value as SurveyListFilters['archiveStatus'],
+              )}
+            aria-label="View current or archived surveys"
+            className="h-8 rounded-[8px] border border-[#DCE4EE] bg-white px-2.5 text-xs text-[#314966] outline-none focus:border-[#1BBFB0] focus:ring-3 focus:ring-[#1BBFB0]/20"
+          >
+            <option value="active">Current surveys</option>
+            <option value="archived">Archived surveys</option>
+            <option value="all">All surveys</option>
+          </select>
           <label className="text-xs font-semibold text-[#7C8EA5]" htmlFor="survey-list-sort">
             Sort by
           </label>
