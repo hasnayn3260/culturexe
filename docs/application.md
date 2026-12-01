@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **174 frontend source files**, **23 server TypeScript files**, **28 database migrations**, and **22 SQL validators**.
+The repository currently contains **177 frontend source files**, **23 server TypeScript files**, **31 database migrations**, and **25 SQL validators**.
 
 ## Technology Stack
 
@@ -114,8 +114,8 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | Feature | Files | Pages | Components | Hooks | Services |
 | --- | --- | --- | --- | --- | --- |
 | `analytics` | 10 | 0 | 5 | 1 | 0 |
-| `bug-reporting` | 9 | 2 | 2 | 2 | 1 |
-| `client` | 11 | 5 | 2 | 4 | 0 |
+| `bug-reporting` | 11 | 2 | 2 | 2 | 1 |
+| `client` | 12 | 5 | 3 | 4 | 0 |
 | `mfa` | 3 | 0 | 2 | 0 | 1 |
 | `navigation` | 2 | 0 | 2 | 0 | 0 |
 | `news` | 6 | 2 | 0 | 3 | 0 |
@@ -285,6 +285,9 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 | `20261130113000` | Bug Report Realtime | `supabase/migrations/20261130113000_bug_report_realtime.sql` |
 | `20261130120000` | Survey Engagement Analytics | `supabase/migrations/20261130120000_survey_engagement_analytics.sql` |
 | `20261130130000` | Automatic Error Reporting | `supabase/migrations/20261130130000_automatic_error_reporting.sql` |
+| `20261201100000` | Archive Surveys And Templates | `supabase/migrations/20261201100000_archive_surveys_and_templates.sql` |
+| `20261201101000` | Apply Archive Analytics Exclusions | `supabase/migrations/20261201101000_apply_archive_analytics_exclusions.sql` |
+| `20261201110000` | Archive Bug Reports | `supabase/migrations/20261201110000_archive_bug_reports.sql` |
 
 ## Email and Webhook Surfaces
 
@@ -303,7 +306,7 @@ Email engagement events are received through the Postmark webhook endpoint and s
 
 ## Error Handling
 
-The shared error catalogue currently defines **20 detected application error codes**:
+The shared error catalogue currently defines **22 detected application error codes**:
 
 - `CXE-AUTH-001`
 - `CXE-AUTH-002`
@@ -315,6 +318,8 @@ The shared error catalogue currently defines **20 detected application error cod
 - `CXE-DATA-005`
 - `CXE-DATA-006`
 - `CXE-EMAIL-001`
+- `CXE-FE-001`
+- `CXE-FE-002`
 - `CXE-FILE-001`
 - `CXE-NET-001`
 - `CXE-RATE-001`
@@ -371,7 +376,7 @@ Only environment-variable names are documented. Values and secrets are never rea
 
 ## Tests and Database Validators
 
-The repository contains **29 detected automated test or validator files**.
+The repository contains **33 detected automated test or validator files**.
 
 ### Application tests
 
@@ -381,12 +386,16 @@ The repository contains **29 detected automated test or validator files**.
 - `api/surveys/reminderPolicy.test.ts`
 - `src/features/analytics/utils/likertScore.test.ts`
 - `src/features/analytics/utils/submissionQuality.test.ts`
+- `src/features/bug-reporting/utils/automaticIncident.test.ts`
 - `src/lib/errors/normaliseClientError.test.ts`
 
 ### Database validators
 
 | Validator | Source |
 | --- | --- |
+| Apply Archive Analytics Exclusions | `supabase/validators/validate_apply_archive_analytics_exclusions.sql` |
+| Archive Bug Reports | `supabase/validators/validate_archive_bug_reports.sql` |
+| Archive Surveys And Templates | `supabase/validators/validate_archive_surveys_and_templates.sql` |
 | Assigned Survey Visibility | `supabase/validators/validate_assigned_survey_visibility.sql` |
 | Automatic Error Reporting | `supabase/validators/validate_automatic_error_reporting.sql` |
 | Bug Report Realtime | `supabase/validators/validate_bug_report_realtime.sql` |
@@ -414,16 +423,16 @@ The repository contains **29 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 174 |
+| Frontend source files | 177 |
 | Feature modules | 11 |
 | Server TypeScript files | 23 |
-| Supabase migrations | 28 |
-| Supabase validators | 22 |
+| Supabase migrations | 31 |
+| Supabase validators | 25 |
 | Database tables detected | 18 |
 | Database functions detected | 31 |
 | Database triggers detected | 5 |
 | Environment keys detected | 36 |
-| Error codes detected | 20 |
+| Error codes detected | 22 |
 
 ---
 

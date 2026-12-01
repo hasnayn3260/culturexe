@@ -311,18 +311,20 @@ async function createAutomaticReport(request: Request, auth: Authenticated): Pro
     client: objectValue(context.extra),
   }
 
-  const existing = await auth.admin
-    .from('bug_reports')
-    .select('id,report_number,status,occurrence_count')
-    .eq('source', source)
-    .eq('fingerprint', fingerprint)
-    .maybeSingle()
-  if (existing.error) throw existing.error
+  type ExistingAutomaticReport = {
+    id: string
+    report_number: number
+    status: string
+    occurrence_count: number | null
+    archived_at: string | null
+  }
 
-  if (existing.data) {
-    const wasClosed = ['resolved', 'closed'].includes(String(existing.data.status))
+  const recordOccurrence = async (report: ExistingAutomaticReport): Promise<Response> => {
+    const wasClosed = ['resolved', 'closed'].includes(String(report.status))
+    const wasArchived = Boolean(report.archived_at)
+    const occurrenceCount = Number(report.occurrence_count || 1) + 1
     const updated = await auth.admin.from('bug_reports').update({
-      occurrence_count: Number(existing.data.occurrence_count || 1) + 1,
+      occurrence_count: occurrenceCount,
       last_seen_at: now,
       occurred_at: now,
       updated_at: now,
@@ -335,16 +337,31 @@ async function createAutomaticReport(request: Request, auth: Authenticated): Pro
         status: 'reported', status_changed_at: now, status_changed_by: null,
         resolved_at: null, closed_at: null,
       } : {}),
-    }).eq('id', existing.data.id)
+    }).eq('id', report.id)
     if (updated.error) throw updated.error
-    await addEvent(auth.admin, String(existing.data.id), {
+    await addEvent(auth.admin, report.id, {
       actor_id: auth.user.id,
       event_type: 'automatic_occurrence',
-      new_status: wasClosed ? 'reported' : existing.data.status,
-      details: { source, reference, occurrence_count: Number(existing.data.occurrence_count || 1) + 1 },
+      new_status: wasClosed ? 'reported' : report.status,
+      details: {
+        source,
+        reference,
+        occurrence_count: occurrenceCount,
+        restored_from_archive: wasArchived,
+      },
     })
-    return json({ report: { id: existing.data.id, reportNumber: existing.data.report_number, repeated: true } }, 202)
+    return json({ report: { id: report.id, reportNumber: report.report_number, repeated: true } }, 202)
   }
+
+  const existing = await auth.admin
+    .from('bug_reports')
+    .select('id,report_number,status,occurrence_count,archived_at')
+    .eq('source', source)
+    .eq('fingerprint', fingerprint)
+    .maybeSingle()
+  if (existing.error) throw existing.error
+
+  if (existing.data) return recordOccurrence(existing.data as ExistingAutomaticReport)
 
   const inserted = await auth.admin.from('bug_reports').insert({
     organisation_id: organisationId || null,
@@ -380,8 +397,18 @@ async function createAutomaticReport(request: Request, auth: Authenticated): Pro
 
   if (inserted.error) {
     // A concurrent identical occurrence may win the unique fingerprint race.
-    // Let the next occurrence update it rather than surfacing telemetry errors.
-    if (inserted.error.code === '23505') return json({ report: { repeated: true } }, 202)
+    // Record this occurrence against the winning row so it cannot be lost or
+    // remain archived merely because two clients reported it simultaneously.
+    if (inserted.error.code === '23505') {
+      const concurrent = await auth.admin
+        .from('bug_reports')
+        .select('id,report_number,status,occurrence_count,archived_at')
+        .eq('source', source)
+        .eq('fingerprint', fingerprint)
+        .maybeSingle()
+      if (concurrent.error) throw concurrent.error
+      if (concurrent.data) return recordOccurrence(concurrent.data as ExistingAutomaticReport)
+    }
     throw inserted.error
   }
   await addEvent(auth.admin, String(inserted.data.id), {
