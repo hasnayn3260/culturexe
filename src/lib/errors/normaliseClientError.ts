@@ -1,5 +1,6 @@
 import {
   classifyError,
+  ERROR_CATALOG,
   formatUserError,
   isCultureXeErrorCode,
   type CultureXeErrorCode,
@@ -84,14 +85,46 @@ export function normaliseClientError(
   return normalised
 }
 
+const FRONTEND_CRASH_KINDS = new Set(['react-render-error', 'window-error'])
+const FRONTEND_BUG_KINDS = new Set(['unhandled-rejection', 'resource-load-error'])
+
+/**
+ * Give automatically captured frontend failures a code that describes their
+ * operational impact. Explicit domain codes (auth, data, survey, etc.) always
+ * win so a surfaced backend failure is not incorrectly relabelled.
+ */
+export function normaliseCapturedError(
+  error: unknown,
+  origin: 'frontend' | 'backend' = 'frontend',
+  context: Record<string, unknown> = {},
+): NormalisedError {
+  const normalised = normaliseClientError(error)
+  if (origin !== 'frontend') return normalised
+  if (!['CXE-VAL-001', 'CXE-UNK-001'].includes(normalised.code)) return normalised
+
+  const kind = typeof context.kind === 'string' ? context.kind : ''
+  const code: CultureXeErrorCode | null = FRONTEND_CRASH_KINDS.has(kind)
+    ? 'CXE-FE-001'
+    : FRONTEND_BUG_KINDS.has(kind)
+      ? 'CXE-FE-002'
+      : null
+  if (!code) return normalised
+
+  return {
+    ...normalised,
+    code,
+    message: ERROR_CATALOG[code],
+  }
+}
+
 export function captureClientError(
   error: unknown,
   origin: 'frontend' | 'backend' = 'frontend',
   context: Record<string, unknown> = {},
-): void {
-  if (typeof window === 'undefined') return
+): NormalisedError {
   const record = errorRecord(error)
-  const normalised = normaliseClientError(error)
+  const normalised = normaliseCapturedError(error, origin, context)
+  if (typeof window === 'undefined') return normalised
   const status = typeof record?.status === 'number'
     ? record.status
     : error instanceof CultureXeClientError
@@ -107,6 +140,7 @@ export function captureClientError(
       context,
     },
   }))
+  return normalised
 }
 
 export function showErrorToast(error: unknown, automaticallyCapture = true): void {

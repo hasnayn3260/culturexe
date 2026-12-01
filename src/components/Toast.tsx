@@ -40,14 +40,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleWindowError = (event: ErrorEvent) => {
-      captureClientError(event.error ?? event.message, 'frontend', {
+      const normalised = captureClientError(event.error ?? event.message, 'frontend', {
         kind: 'window-error', filename: event.filename, line: event.lineno, column: event.colno,
       })
-      showToast(event.error ?? event.message, 'error')
+      showToast(normalised, 'error')
     }
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-      captureClientError(event.reason, 'frontend', { kind: 'unhandled-rejection' })
-      showToast(event.reason, 'error')
+      const normalised = captureClientError(event.reason, 'frontend', { kind: 'unhandled-rejection' })
+      showToast(normalised, 'error')
     }
     const handleApplicationError = (event: Event) => {
       showToast((event as CustomEvent<unknown>).detail, 'error')

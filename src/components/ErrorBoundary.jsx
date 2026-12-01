@@ -1,6 +1,6 @@
 import { Component } from 'react'
 
-import { captureClientError, userErrorMessage } from '@/lib/errors/normaliseClientError'
+import { captureClientError, normaliseCapturedError, userErrorMessage } from '@/lib/errors/normaliseClientError'
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -9,7 +9,8 @@ export default class ErrorBoundary extends Component {
   }
 
   static getDerivedStateFromError(error) {
-    return { error, displayMessage: userErrorMessage(error) }
+    const normalised = normaliseCapturedError(error, 'frontend', { kind: 'react-render-error' })
+    return { error, displayMessage: userErrorMessage(normalised) }
   }
 
   componentDidCatch(error, info) {

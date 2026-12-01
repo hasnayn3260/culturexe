@@ -3,6 +3,7 @@ import test from 'node:test'
 
 import {
   apiClientError,
+  normaliseCapturedError,
   normaliseClientError,
   userErrorMessage,
 } from './normaliseClientError.ts'
@@ -81,4 +82,38 @@ test('keeps the contextual message when a normalised error reaches the toast pro
   assert.equal(twice.code, 'CXE-SRV-002')
   assert.equal(twice.reference, once.reference)
   assert.doesNotMatch(userErrorMessage(twice), /Something went wrong/i)
+})
+
+test('classifies an unhandled React render failure as a frontend crash', () => {
+  const error = normaliseCapturedError(
+    new TypeError("Cannot read properties of null (reading 'inst')"),
+    'frontend',
+    { kind: 'react-render-error' },
+  )
+
+  assert.equal(error.code, 'CXE-FE-001')
+  assert.match(error.message, /page encountered an unexpected error/i)
+  assert.match(error.technicalMessage || '', /reading 'inst'/)
+})
+
+test('classifies a non-render frontend failure as a frontend bug', () => {
+  const error = normaliseCapturedError(
+    new Error('Unexpected client operation failure'),
+    'frontend',
+    { kind: 'unhandled-rejection' },
+  )
+
+  assert.equal(error.code, 'CXE-FE-002')
+  assert.match(error.message, /part of the page/i)
+})
+
+test('does not replace a backend domain code with a frontend code', () => {
+  const error = normaliseCapturedError({
+    code: 'CXE-DATA-004',
+    message: 'An account already uses this phone number.',
+    reference: 'CX-PHONE01',
+    technicalMessage: 'duplicate phone number',
+  }, 'frontend', { kind: 'unhandled-rejection' })
+
+  assert.equal(error.code, 'CXE-DATA-004')
 })

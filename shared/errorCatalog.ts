@@ -14,6 +14,8 @@ export const ERROR_CATALOG = {
   'CXE-SUR-003': 'This survey has already been submitted.',
   'CXE-EMAIL-001': 'The email could not be sent. Please try again shortly.',
   'CXE-FILE-001': 'The file could not be processed. Check the file and try again.',
+  'CXE-FE-001': 'The page encountered an unexpected error. Reload the page and try again.',
+  'CXE-FE-002': 'Part of the page could not complete its operation. Try again or reload the page.',
   'CXE-NET-001': 'The service could not be reached. Check your connection and try again.',
   'CXE-RATE-001': 'Too many requests were made. Wait a moment and try again.',
   'CXE-SRV-001': 'Something went wrong while processing your request.',

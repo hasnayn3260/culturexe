@@ -279,10 +279,17 @@ async function createAutomaticReport(request: Request, auth: Authenticated): Pro
   const now = new Date().toISOString()
   const reporterName = auth.profile.full_name || auth.profile.email || auth.user.email || 'CultureXe user'
   const reporterEmail = (auth.profile.email || auth.user.email || 'unknown@culturexe.invalid').toLowerCase()
-  const severity = origin === 'frontend' && objectValue(context.extra).kind === 'react-render-error'
+  const severity = code === 'CXE-FE-001'
     ? 'blocking'
     : 'warning'
-  const summary = `${origin === 'backend' ? 'Backend' : 'Frontend'} error · ${code}`.slice(0, 200)
+  const errorType = origin === 'backend'
+    ? 'Backend error'
+    : code === 'CXE-FE-001'
+      ? 'Frontend crash'
+      : code === 'CXE-FE-002'
+        ? 'Frontend bug'
+        : 'Frontend error'
+  const summary = `${errorType} · ${code}`.slice(0, 200)
   const diagnostics = {
     reference,
     safe_message: safeMessage,
