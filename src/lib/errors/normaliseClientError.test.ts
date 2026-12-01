@@ -117,3 +117,11 @@ test('does not replace a backend domain code with a frontend code', () => {
 
   assert.equal(error.code, 'CXE-DATA-004')
 })
+
+test('keeps raw browser network wording out of the safe message', () => {
+  const error = normaliseClientError(new TypeError('Failed to fetch'))
+
+  assert.equal(error.code, 'CXE-NET-001')
+  assert.match(error.message, /service could not be reached/i)
+  assert.equal(error.technicalMessage, 'Failed to fetch')
+})

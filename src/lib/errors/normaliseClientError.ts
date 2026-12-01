@@ -172,7 +172,10 @@ export function reportClientError(
     typeof record?.status === 'number' ||
     typeof record?.details === 'string' ||
     typeof record?.hint === 'string'
-  captureClientError(error, backend ? 'backend' : 'frontend', { handled: true })
+  captureClientError(error, backend ? 'backend' : 'frontend', {
+    handled: true,
+    ...(error instanceof CultureXeClientError ? error.diagnosticContext : {}),
+  })
   showErrorToast(normalised, false)
   return formatUserError(normalised)
 }
@@ -190,8 +193,14 @@ export class CultureXeClientError extends Error {
   readonly reference: string
   readonly status: number | undefined
   readonly normalised: NormalisedError
+  readonly diagnosticContext: Record<string, unknown>
 
-  constructor(error: unknown, status?: number, fallback?: string) {
+  constructor(
+    error: unknown,
+    status?: number,
+    fallback?: string,
+    diagnosticContext: Record<string, unknown> = {},
+  ) {
     const normalised = normaliseClientError(error, fallback, status)
     super(formatUserError(normalised))
     this.name = 'CultureXeClientError'
@@ -199,6 +208,7 @@ export class CultureXeClientError extends Error {
     this.reference = normalised.reference
     this.status = status
     this.normalised = normalised
+    this.diagnosticContext = diagnosticContext
   }
 }
 

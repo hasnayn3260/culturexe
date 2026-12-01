@@ -39,7 +39,16 @@ async function body(response: Response): Promise<Record<string, unknown> | null>
 }
 
 async function request(method: string, requestBody?: BodyInit): Promise<Record<string, unknown>> {
-  const response = await fetch(ENDPOINT, { method, headers: { Authorization: `Bearer ${await token()}`, ...(typeof requestBody === 'string' ? { 'Content-Type': 'application/json' } : {}) }, body: requestBody })
+  let response: Response
+  try {
+    response = await fetch(ENDPOINT, { method, headers: { Authorization: `Bearer ${await token()}`, ...(typeof requestBody === 'string' ? { 'Content-Type': 'application/json' } : {}) }, body: requestBody })
+  } catch (error) {
+    throw new CultureXeClientError(error, undefined, 'The issue reporting service could not be reached.', {
+      kind: 'failed-network-request',
+      request_url: ENDPOINT,
+      method,
+    })
+  }
   const result = await body(response)
   if (!response.ok) throw new CultureXeClientError(result as ApiErrorBody | null, response.status, 'The issue report request could not be completed.')
   return result || {}

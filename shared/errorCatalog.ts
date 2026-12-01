@@ -98,6 +98,7 @@ export function classifyError(input: {
     technicalMessage.length > 0 &&
     code !== 'CXE-SRV-001' &&
     code !== 'CXE-SRV-002' &&
+    code !== 'CXE-NET-001' &&
     !sourceCodeIsTechnical &&
     !TECHNICAL_MESSAGE_PATTERN.test(technicalMessage)
 
