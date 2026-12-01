@@ -221,7 +221,7 @@ export default function IssuesPage() {
   ] as const
 
   return (
-    <div className="space-y-6 p-6 lg:p-8">
+    <div className="max-w-full min-w-0 space-y-6 overflow-hidden p-6 lg:p-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><div className="text-xs font-bold tracking-[0.18em] text-[#1AAFA2] uppercase">Support</div><h1 className="mt-2 text-3xl font-extrabold tracking-[-0.04em] text-[#0D1F3C]">Reported issues</h1><p className="mt-2 text-sm text-[#7A8DA5]">Review diagnostics, track progress and keep reporters updated.</p></div>
         <Button variant="outline" onClick={() => void refetch()} disabled={loading}><RefreshCw className={loading ? 'animate-spin' : ''} /> Refresh</Button>
@@ -231,8 +231,8 @@ export default function IssuesPage() {
         {stats.map(([label, value, Icon]) => <Card key={label} className="border-[#DCE5EF] shadow-none"><CardContent className="flex items-center gap-3 p-4"><span className="grid size-10 place-items-center rounded-xl bg-[#EAF8F6] text-[#0A8A7E]"><Icon className="size-5" /></span><div><div className="text-2xl font-extrabold text-[#0D1F3C]">{value}</div><div className="text-xs font-semibold text-[#7A8DA5]">{label}</div></div></CardContent></Card>)}
       </div>
 
-      <Card className="min-w-0 overflow-hidden border-[#DCE5EF] shadow-none"><CardContent className="min-w-0 p-0">
-        <div className="flex min-w-0 flex-col gap-3 border-b border-[#E5EBF2] p-4 sm:flex-row">
+      <Card className="w-full min-w-0 overflow-hidden border-[#DCE5EF] shadow-none"><CardContent className="w-full min-w-0 p-0">
+        <div className="grid min-w-0 gap-3 border-b border-[#E5EBF2] p-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
           <div className="relative min-w-0 flex-1"><Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8A9BB0]" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search issue, reporter or organisation" className="w-full pl-9" /></div>
           <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value || 'all')}><SelectTrigger className="w-full shrink-0 sm:w-48"><SelectValue>{(value) => value === 'all' ? 'All statuses' : STATUS_LABELS[value as BugReportStatus]}</SelectValue></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{Object.entries(STATUS_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select>
         </div>
@@ -240,16 +240,16 @@ export default function IssuesPage() {
         {!error && loading && <div className="p-10 text-center text-sm text-[#7A8DA5]">Loading issue reports…</div>}
         {!error && !loading && filtered.length === 0 && <div className="p-10 text-center"><Bug className="mx-auto mb-3 size-8 text-[#9BADBF]" /><div className="font-bold text-[#0D1F3C]">No matching issues</div><div className="mt-1 text-sm text-[#7A8DA5]">New reports will appear here.</div></div>}
         {!error && !loading && filtered.length > 0 && (
-          <div className="max-w-full overflow-x-auto">
-            <table className="w-full min-w-[1080px] table-fixed text-left text-sm">
+          <div className="w-full min-w-0 overflow-hidden">
+            <table className="w-full table-fixed text-left text-sm">
               <colgroup>
-                <col className="w-[20%]" />
+                <col className="w-[21%]" />
                 <col className="w-[12%]" />
-                <col className="w-[19%]" />
-                <col className="w-[12%]" />
+                <col className="w-[18%]" />
+                <col className="w-[13%]" />
                 <col className="w-[10%]" />
+                <col className="w-[14%]" />
                 <col className="w-[12%]" />
-                <col className="w-[15%]" />
               </colgroup>
               <thead className="bg-[#F7F9FC] text-[11px] tracking-[0.12em] text-[#8295AC] uppercase">
                 <tr>
@@ -259,35 +259,35 @@ export default function IssuesPage() {
                   <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Reported</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-3 py-3 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8EDF3]">
                 {filtered.map((report) => (
                   <tr key={report.id} className="hover:bg-[#FBFCFE]">
-                    <td className="px-5 py-4 align-middle">
-                      <div className="flex min-w-0 items-center gap-2">
+                    <td className="min-w-0 px-5 py-4 align-middle">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <span className="shrink-0 font-bold text-[#0D1F3C]">{reportLabel(report)}</span>
                         {isAutomatic(report) && <Badge variant="outline" className="shrink-0 border-[#BCD9EE] bg-[#EDF6FC] text-[#2479AF]">Automatic</Badge>}
                       </div>
                       <div className="mt-1 truncate text-[#536A84]" title={report.summary}>{report.summary}</div>
                       {isAutomatic(report) && report.occurrence_count > 1 && <div className="mt-1 text-xs font-semibold text-[#8295AC]">{report.occurrence_count} occurrences</div>}
                     </td>
-                    <td className="break-words px-4 py-4 align-middle text-[#536A84]">{report.organisations?.name || 'Not linked'}</td>
+                    <td className="min-w-0 break-words px-4 py-4 align-middle text-[#536A84]">{report.organisations?.name || 'Not linked'}</td>
                     <td className="min-w-0 px-4 py-4 align-middle">
                       <div className="truncate font-semibold text-[#0D1F3C]" title={report.reporter_name}>{report.reporter_name}</div>
                       <div className="truncate text-xs text-[#8295AC]" title={report.reporter_email}>{report.reporter_email}</div>
                     </td>
-                    <td className="px-4 py-4 align-middle capitalize text-[#536A84]">
+                    <td className="min-w-0 break-words px-4 py-4 align-middle capitalize text-[#536A84]">
                       <div>{isAutomatic(report) ? report.source.replace('automatic-', 'Automated ') : report.category}</div>
                       <div className="text-xs capitalize text-[#8295AC]">{report.severity}</div>
                     </td>
                     <td className="px-4 py-4 align-middle"><Badge variant="outline" className={STATUS_CLASSES[report.status]}>{STATUS_LABELS[report.status]}</Badge></td>
-                    <td className="whitespace-nowrap px-4 py-4 align-middle text-[#536A84]">{formatDate(isAutomatic(report) ? report.last_seen_at : report.created_at)}</td>
-                    <td className="px-4 py-4 align-middle">
-                      <div className="flex justify-end gap-2 whitespace-nowrap">
+                    <td className="px-4 py-4 align-middle leading-5 text-[#536A84]">{formatDate(isAutomatic(report) ? report.last_seen_at : report.created_at)}</td>
+                    <td className="px-3 py-4 align-middle">
+                      <div className="flex items-center justify-center gap-2 whitespace-nowrap">
                         <Button size="icon-sm" variant="outline" onClick={() => downloadReport(report)} aria-label={`Download ${reportLabel(report)} full report`} title="Download full report"><Download /></Button>
-                        <Button size="sm" variant="outline" onClick={() => openReport(report)}><Eye /> Review</Button>
+                        <Button size="icon-sm" variant="outline" onClick={() => openReport(report)} aria-label={`Review ${reportLabel(report)}`} title="Review issue"><Eye /></Button>
                       </div>
                     </td>
                   </tr>
