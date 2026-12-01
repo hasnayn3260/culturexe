@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { captureClientError, CULTUREXE_AUTOMATIC_ERROR_EVENT } from '@/lib/errors/normaliseClientError'
 import { createAutomaticErrorReport } from '../services/bugReportsClient'
-import { automaticIncidentKey } from '../utils/automaticIncident'
+import { automaticIncidentKey, isExpectedRequestAbort } from '../utils/automaticIncident'
 
 declare const __APP_VERSION__: string
 
@@ -89,6 +89,7 @@ export default function AutomaticErrorReporter() {
 
     const capture = (event: Event) => {
       const detail = (event as CustomEvent<AutomaticErrorDetail>).detail || {}
+      if (isExpectedRequestAbort({ name: detail.name })) return
       const normalised = detail.normalised || {}
       const technicalMessage = normalised.technicalMessage || normalised.message || 'Unknown application error'
       // Query strings and assessment tokens can contain private access data.
@@ -170,11 +171,14 @@ export default function AutomaticErrorReporter() {
         }
         return response
       } catch (error) {
-        captureClientError(error, 'backend', {
-          kind: 'failed-network-request',
-          request_url: url,
-          method,
-        })
+        const requestSignal = init?.signal || (input instanceof Request ? input.signal : null)
+        if (!isExpectedRequestAbort(error, requestSignal)) {
+          captureClientError(error, 'backend', {
+            kind: 'failed-network-request',
+            request_url: url,
+            method,
+          })
+        }
         throw error
       }
     }) as typeof window.fetch

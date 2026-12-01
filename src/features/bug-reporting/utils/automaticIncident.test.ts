@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { automaticIncidentKey } from './automaticIncident.ts'
+import { automaticIncidentKey, isExpectedRequestAbort } from './automaticIncident.ts'
 
 test('correlates fetch and handled forms of the same database failure', () => {
   const handled = automaticIncidentKey({
@@ -31,4 +31,13 @@ test('does not correlate distinct failures on the same route', () => {
   })
 
   assert.notEqual(first, second)
+})
+
+test('recognises normal AbortController cancellation errors', () => {
+  const controller = new AbortController()
+  controller.abort()
+
+  assert.equal(isExpectedRequestAbort(new Error('anything'), controller.signal), true)
+  assert.equal(isExpectedRequestAbort({ name: 'AbortError', message: 'signal is aborted without reason' }), true)
+  assert.equal(isExpectedRequestAbort({ name: 'TypeError', message: 'Failed to fetch' }), false)
 })

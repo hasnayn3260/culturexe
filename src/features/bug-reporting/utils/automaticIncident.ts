@@ -4,6 +4,18 @@ type AutomaticIncidentInput = {
   technicalMessage: string
 }
 
+/**
+ * AbortController cancellations are normal request lifecycle events. They
+ * occur during refreshes, route changes and React cleanup and must not be
+ * recorded as application or backend failures.
+ */
+export function isExpectedRequestAbort(error: unknown, signal?: AbortSignal | null): boolean {
+  if (signal?.aborted) return true
+  if (!error || typeof error !== 'object') return false
+  const record = error as Record<string, unknown>
+  return record.name === 'AbortError' || record.code === 20
+}
+
 function embeddedMessage(value: string): string {
   if (!value.trim().startsWith('{')) return value
   try {
