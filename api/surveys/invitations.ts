@@ -22,6 +22,7 @@ type SurveyRow = {
   live_start: string | null
   live_end: string | null
   email_invitations_enabled: boolean
+  archived_at: string | null
 }
 
 type OrganisationRow = {
@@ -237,12 +238,16 @@ export async function route(request: Request): Promise<Response> {
 
     const { data: surveyData, error: surveyError } = await auth.admin
       .from('survey')
-      .select('id, org_id, title, status, live_start, live_end, email_invitations_enabled')
+      .select('id, org_id, title, status, live_start, live_end, email_invitations_enabled, archived_at')
       .eq('id', surveyId)
       .maybeSingle()
     if (surveyError) throw surveyError
     if (!surveyData) return json({ error: 'Survey not found.' }, 404)
     const survey = surveyData as SurveyRow
+
+    if (survey.archived_at) {
+      return json({ error: 'Restore this survey before inviting respondents.' }, 409)
+    }
 
     if (
       auth.profile.role !== 'superadmin' &&

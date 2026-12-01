@@ -67,6 +67,7 @@ export default function SurveyListToolbar({
     filters.organisationId !==
       DEFAULT_SURVEY_LIST_FILTERS.organisationId ||
     filters.status !== DEFAULT_SURVEY_LIST_FILTERS.status ||
+    filters.archiveStatus !== DEFAULT_SURVEY_LIST_FILTERS.archiveStatus ||
     filters.runYear !== DEFAULT_SURVEY_LIST_FILTERS.runYear ||
     filters.runFrom !== DEFAULT_SURVEY_LIST_FILTERS.runFrom ||
     filters.runTo !== DEFAULT_SURVEY_LIST_FILTERS.runTo
@@ -153,6 +154,21 @@ export default function SurveyListToolbar({
           <option value="scheduled">Scheduled</option>
           <option value="live">Live</option>
           <option value="closed">Closed</option>
+        </select>
+
+        <select
+          value={filters.archiveStatus}
+          onChange={(event) =>
+            update(
+              'archiveStatus',
+              event.target.value as SurveyListFilters['archiveStatus'],
+            )}
+          aria-label="Filter surveys by archive status"
+          className={`${selectClassName} w-[145px]`}
+        >
+          <option value="active">Current</option>
+          <option value="archived">Archived</option>
+          <option value="all">Current and archived</option>
         </select>
 
         <select

@@ -37,6 +37,8 @@ export type SurveyTemplateRow = {
   created_by: string | null
   created_at: string
   updated_at: string
+  archived_at: string | null
+  archived_by: string | null
 }
 
 export type SurveyTemplateQuestionValues = {
@@ -385,5 +387,7 @@ export function mapSurveyTemplate(
     createdBy: row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    archivedAt: row.archived_at,
+    archivedBy: row.archived_by,
   }
 }

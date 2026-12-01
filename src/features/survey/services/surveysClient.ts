@@ -28,6 +28,8 @@ type DeleteSurveyResponse = {
   action: 'delete'
 }
 
+type ArchiveSurveyResponse = SurveyResponse
+
 export type SurveyMutationResult = {
   id: string
   organisationId: string
@@ -42,6 +44,9 @@ export type SurveyMutationResult = {
   updatedAt: string
   openLinkEnabled: boolean
   openLinkToken: string
+  archivedAt: string | null
+  archivedBy: string | null
+  analyticsExcluded: boolean
 }
 
 export type CloneSurveyTemplateInput = {
@@ -165,4 +170,29 @@ export async function deleteManagedSurvey(
     body: { id, action: 'delete' },
     signal,
   })
+}
+
+export async function archiveManagedSurvey(
+  id: string,
+  excludeStatistics: boolean,
+  signal?: AbortSignal,
+): Promise<SurveyMutationResult> {
+  const response = await surveysRequest<ArchiveSurveyResponse>({
+    method: 'PATCH',
+    body: { id, action: 'archive', excludeStatistics },
+    signal,
+  })
+  return response.survey
+}
+
+export async function restoreManagedSurvey(
+  id: string,
+  signal?: AbortSignal,
+): Promise<SurveyMutationResult> {
+  const response = await surveysRequest<ArchiveSurveyResponse>({
+    method: 'PATCH',
+    body: { id, action: 'restore' },
+    signal,
+  })
+  return response.survey
 }

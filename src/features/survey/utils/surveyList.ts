@@ -128,6 +128,8 @@ export function filterSurveys(
     ) {
       return false
     }
+    if (filters.archiveStatus === 'active' && survey.archivedAt) return false
+    if (filters.archiveStatus === 'archived' && !survey.archivedAt) return false
     if (!overlaps(survey, yearStart, yearEnd)) return false
     if (!overlaps(survey, from, to)) return false
     return true

@@ -27,6 +27,9 @@ type SurveyRow = {
   updated_at: string | null
   open_link_enabled: boolean
   open_link_token: string
+  archived_at: string | null
+  archived_by: string | null
+  analytics_excluded: boolean
 }
 
 type OrganisationRow = {
@@ -128,7 +131,7 @@ export function useSurveys(organisationId?: string | null) {
       let surveyQuery = supabase
         .from('survey')
         .select(
-          'id, org_id, title, description, assessment_type, is_full_culture_assessment, status, live_start, live_end, created_at, updated_at, open_link_enabled, open_link_token',
+          'id, org_id, title, description, assessment_type, is_full_culture_assessment, status, live_start, live_end, created_at, updated_at, open_link_enabled, open_link_token, archived_at, archived_by, analytics_excluded',
         )
         .order('updated_at', { ascending: false })
 
@@ -238,6 +241,9 @@ export function useSurveys(organisationId?: string | null) {
           updatedAt: survey.updated_at || survey.created_at || new Date(0).toISOString(),
           openLinkEnabled: survey.open_link_enabled,
           openLinkToken: survey.open_link_token,
+          archivedAt: survey.archived_at,
+          archivedBy: survey.archived_by,
+          analyticsExcluded: survey.analytics_excluded,
           questionCount: questionCounts.get(survey.id) || 0,
           respondentCount,
           startedCount: startedCounts.get(survey.id) || 0,

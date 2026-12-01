@@ -186,7 +186,9 @@ export default function SurveyListPage() {
     [effectiveFilters, organisationScopedSurveys, sort],
   )
   const stats = useMemo(
-    () => organisationScopedSurveys.reduce<SurveyListStats>(
+    () => organisationScopedSurveys
+      .filter((survey) => !survey.archivedAt)
+      .reduce<SurveyListStats>(
       (totals, survey) => {
         totals.total += 1
         totals[survey.effectiveStatus] += 1
@@ -313,6 +315,11 @@ export default function SurveyListPage() {
         sort={sort}
         onSortChange={setSort}
         onOpenSurvey={openSurvey}
+        pendingSurveyId={mutations.pendingSurveyId}
+        onArchive={(survey, excludeStatistics) =>
+          mutations.archiveSurvey(survey.id, excludeStatistics)}
+        onRestore={(survey) => mutations.restoreSurvey(survey.id)}
+        onDelete={(survey) => mutations.deleteSurvey(survey.id)}
       />
 
       <SurveyFormDialog

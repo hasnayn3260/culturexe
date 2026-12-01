@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { captureClientError, CULTUREXE_AUTOMATIC_ERROR_EVENT } from '@/lib/errors/normaliseClientError'
 import { createAutomaticErrorReport } from '../services/bugReportsClient'
+import { automaticIncidentKey } from '../utils/automaticIncident'
 
 declare const __APP_VERSION__: string
 
@@ -81,6 +82,7 @@ export default function AutomaticErrorReporter() {
   const { user, profile, role } = useAuth()
   const location = useLocation()
   const recent = useRef(new Map<string, number>())
+  const recentIncidents = useRef(new Map<string, number>())
 
   useEffect(() => {
     if (!user) return undefined
@@ -92,12 +94,24 @@ export default function AutomaticErrorReporter() {
       // Query strings and assessment tokens can contain private access data.
       // The page path is enough to locate the failing application surface.
       const route = location.pathname
-      const key = detail.origin === 'backend'
-        ? [detail.origin, normalised.code, detail.status || 'unknown', route].join('|')
-        : [detail.origin, normalised.code, route, technicalMessage].join('|')
+      const key = [detail.origin, normalised.code, route, technicalMessage].join('|')
+      const incidentKey = automaticIncidentKey({
+        code: normalised.code,
+        route,
+        technicalMessage,
+      })
       const now = Date.now()
       if (now - (recent.current.get(key) || 0) < 30_000) return
+      // A failed request is often observed first by the global fetch net and
+      // immediately afterwards by the feature that handles it. Keep the
+      // richer first report instead of creating a second cross-layer issue.
+      if (now - (recentIncidents.current.get(incidentKey) || 0) < 5_000) {
+        recent.current.set(key, now)
+        recentIncidents.current.set(incidentKey, now)
+        return
+      }
       recent.current.set(key, now)
+      recentIncidents.current.set(incidentKey, now)
 
       void createAutomaticErrorReport({
         organisationId: selectedOrganisationId(profile, role),

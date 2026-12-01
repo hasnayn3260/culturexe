@@ -876,6 +876,8 @@ export default function ConsultantPortal() {
   } = useSurveys(
     organisationScope === ALL_ORGANISATIONS ? null : organisationScope,
   )
+  const currentManagedSurveys = managedSurveys.filter(item => !item.archivedAt)
+  const analyticsManagedSurveys = managedSurveys.filter(item => !item.analyticsExcluded)
 
   // Every response must belong to a respondent in the organisation-scoped survey.
   // Keeping that comparison here prevents a mismatched response row from
@@ -917,11 +919,11 @@ export default function ConsultantPortal() {
     if (
       surveyScope === ALL_SURVEYS ||
       managedSurveysLoading ||
-      managedSurveys.some(({ id }) => id === surveyScope)
+      currentManagedSurveys.some(({ id }) => id === surveyScope)
     ) return
 
     setSurveyScope(ALL_SURVEYS)
-  }, [managedSurveys, managedSurveysLoading, surveyScope])
+  }, [currentManagedSurveys, managedSurveysLoading, surveyScope])
 
   useEffect(() => {
     if (screen === 'survey-templates' && !isSuperAdmin) {
@@ -1004,19 +1006,19 @@ export default function ConsultantPortal() {
   // Portfolio totals deliberately use every survey in scope. The detailed
   // engagement cards below still describe the currently selected legacy survey
   // and are preserved as separate metrics.
-  const portfolioAssessmentCount = managedSurveys.length
-  const portfolioInvitedCount = managedSurveys.reduce(
+  const portfolioAssessmentCount = analyticsManagedSurveys.length
+  const portfolioInvitedCount = analyticsManagedSurveys.reduce(
     (total, item) => total + item.respondentCount,
     0,
   )
-  const portfolioCompletedCount = managedSurveys.reduce(
+  const portfolioCompletedCount = analyticsManagedSurveys.reduce(
     (total, item) => total + item.completedCount,
     0,
   )
   const portfolioCompletionRate = portfolioInvitedCount > 0
     ? Math.round((portfolioCompletedCount / portfolioInvitedCount) * 100)
     : 0
-  const portfolioActiveCount = managedSurveys.filter(
+  const portfolioActiveCount = analyticsManagedSurveys.filter(
     (item) => item.effectiveStatus === 'live',
   ).length
 
@@ -1351,7 +1353,7 @@ export default function ConsultantPortal() {
 
   const sortedSurveyUserRows = sortSurveyUsers(surveyUserRows, surveyUserSort)
   const selectedOrganisation = organisations.find(({ id }) => id === organisationScope)
-  const selectedManagedSurvey = managedSurveys.find(({ id }) => id === surveyScope)
+  const selectedManagedSurvey = currentManagedSurveys.find(({ id }) => id === surveyScope)
   const profileOrganisation = organisations.find(({ id }) => id === profile?.org_id)
   const profileManagerOptions = users
     .filter(user =>
@@ -2258,7 +2260,7 @@ export default function ConsultantPortal() {
               className="h-10 max-w-[280px] rounded-[10px] border border-[#CBD7E5] bg-white px-3 text-sm font-semibold text-[#0D1F3C] outline-none transition focus:border-[#1BBFB0] focus:ring-3 focus:ring-[#1BBFB0]/20 disabled:cursor-wait disabled:text-[#8A9BB0]"
             >
               <option value={ALL_SURVEYS}>All surveys</option>
-              {managedSurveys.map(item => (
+              {currentManagedSurveys.map(item => (
                 <option key={item.id} value={item.id}>
                   {organisationScope === ALL_ORGANISATIONS
                     ? `${item.title} — ${item.organisation.name}`

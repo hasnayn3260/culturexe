@@ -22,6 +22,7 @@ type SurveyRow = {
   reminder_max_sends: number
   reminder_timezone: string
   reminder_first_send_at: string
+  archived_at: string | null
 }
 
 type OrganisationRow = {
@@ -200,12 +201,16 @@ export async function route(request: Request): Promise<Response> {
 
     const { data: surveyData, error: surveyError } = await auth.admin
       .from('survey')
-      .select('id, org_id, title, status, live_start, live_end, email_reminders_enabled, reminder_frequency_days, reminder_max_sends, reminder_timezone, reminder_first_send_at')
+      .select('id, org_id, title, status, live_start, live_end, email_reminders_enabled, reminder_frequency_days, reminder_max_sends, reminder_timezone, reminder_first_send_at, archived_at')
       .eq('id', surveyId)
       .maybeSingle()
     if (surveyError) throw surveyError
     if (!surveyData) return json({ error: 'Survey not found.' }, 404)
     const survey = surveyData as SurveyRow
+
+    if (survey.archived_at) {
+      return json({ error: 'Restore this survey before sending reminders.' }, 409)
+    }
 
     if (
       auth.profile.role !== 'superadmin' &&

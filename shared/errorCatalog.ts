@@ -55,6 +55,19 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+function embeddedTechnicalError(value: string): { code: string; message: string } {
+  if (!value.startsWith('{')) return { code: '', message: '' }
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>
+    return {
+      code: text(parsed.code),
+      message: text(parsed.message) || text(parsed.error),
+    }
+  } catch {
+    return { code: '', message: '' }
+  }
+}
+
 export function classifyError(input: {
   message?: unknown
   code?: unknown
@@ -62,9 +75,11 @@ export function classifyError(input: {
   reference?: unknown
 }): NormalisedError {
   const technicalMessage = text(input.message)
-  const sourceCode = text(input.code)
+  const embedded = embeddedTechnicalError(technicalMessage)
+  const sourceCode = text(input.code) || embedded.code
   const status = typeof input.status === 'number' ? input.status : null
-  const lower = technicalMessage.toLowerCase()
+  const classificationMessage = embedded.message || technicalMessage
+  const lower = classificationMessage.toLowerCase()
   let code: CultureXeErrorCode
 
   if (isCultureXeErrorCode(sourceCode)) code = sourceCode
@@ -79,7 +94,7 @@ export function classifyError(input: {
   else if (/\bfile\b|\bfiles\b|\bupload(?:ed|ing|s)?\b/.test(lower)) code = 'CXE-FILE-001'
   else if (sourceCode === '23505') code = 'CXE-DATA-002'
   else if (sourceCode === '23503' || sourceCode === '23514') code = 'CXE-VAL-001'
-  else if (sourceCode === 'PGRST202') code = 'CXE-SRV-002'
+  else if (sourceCode === 'PGRST202' || sourceCode === '42703') code = 'CXE-SRV-002'
   else if (/^(?:PGRST|AUTH)/i.test(sourceCode) || sourceCode === '42P01') code = 'CXE-SRV-001'
   else if (status === 401) code = /expired|session/.test(lower) ? 'CXE-AUTH-002' : 'CXE-AUTH-001'
   else if (status === 403) code = 'CXE-AUTH-003'

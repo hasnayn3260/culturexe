@@ -8,6 +8,7 @@ import {
   getSurveyTemplate,
   listSurveyTemplates,
   setSurveyTemplateActive,
+  setSurveyTemplateArchived,
   updateSurveyTemplate,
   type ManagedSurveyTemplate,
   type ManagedSurveyTemplateSummary,
@@ -19,6 +20,8 @@ export type SurveyTemplateMutationAction =
   | 'update'
   | 'set-active'
   | 'delete'
+  | 'archive'
+  | 'restore'
 
 type PendingMutation = {
   action: SurveyTemplateMutationAction
@@ -215,6 +218,18 @@ export function useSurveyTemplates() {
     [runMutation],
   )
 
+  const changeTemplateArchived = useCallback(
+    (templateId: string, archived: boolean) => runMutation(
+      { action: archived ? 'archive' : 'restore', templateId },
+      async () => {
+        const updated = await setSurveyTemplateArchived(templateId, archived)
+        replaceSummary(updated)
+        return updated
+      },
+    ),
+    [replaceSummary, runMutation],
+  )
+
   const clearSelection = useCallback(() => {
     detailController.current?.abort()
     selectedTemplateId.current = null
@@ -243,5 +258,6 @@ export function useSurveyTemplates() {
     updateTemplate,
     changeTemplateActive,
     removeTemplate,
+    changeTemplateArchived,
   }
 }

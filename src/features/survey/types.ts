@@ -29,6 +29,9 @@ export type SurveyListItem = {
   updatedAt: string
   openLinkEnabled: boolean
   openLinkToken: string
+  archivedAt: string | null
+  archivedBy: string | null
+  analyticsExcluded: boolean
   questionCount: number
   respondentCount: number
   startedCount: number
@@ -40,6 +43,7 @@ export type SurveyListFilters = {
   search: string
   organisationId: string | 'all'
   status: SurveyLifecycleStatus | 'all'
+  archiveStatus: 'active' | 'archived' | 'all'
   runYear: number | 'all'
   runFrom: string
   runTo: string
@@ -108,6 +112,7 @@ export const DEFAULT_SURVEY_LIST_FILTERS: SurveyListFilters = {
   search: '',
   organisationId: 'all',
   status: 'all',
+  archiveStatus: 'active',
   runYear: 'all',
   runFrom: '',
   runTo: '',

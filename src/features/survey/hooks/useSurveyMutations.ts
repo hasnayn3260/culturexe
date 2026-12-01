@@ -1,9 +1,11 @@
 import { useCallback, useRef, useState } from 'react'
 
 import {
+  archiveManagedSurvey,
   cloneSurveyTemplateQuestions,
   createManagedSurvey,
   deleteManagedSurvey,
+  restoreManagedSurvey,
   updateManagedSurvey,
   type CloneSurveyTemplateInput,
   type SurveyMutationResult,
@@ -15,6 +17,8 @@ export type SurveyMutationAction =
   | 'update'
   | 'clone-template'
   | 'delete'
+  | 'archive'
+  | 'restore'
 
 type UseSurveyMutationsOptions = {
   onRefresh?: () => Promise<unknown> | unknown
@@ -120,6 +124,26 @@ export function useSurveyMutations({
     [onSurveyDeleted, runMutation],
   )
 
+  const archiveSurvey = useCallback(
+    (surveyId: string, excludeStatistics: boolean) =>
+      runMutation(
+        { action: 'archive', surveyId },
+        () => archiveManagedSurvey(surveyId, excludeStatistics),
+        onSurveyUpdated,
+      ),
+    [onSurveyUpdated, runMutation],
+  )
+
+  const restoreSurvey = useCallback(
+    (surveyId: string) =>
+      runMutation(
+        { action: 'restore', surveyId },
+        () => restoreManagedSurvey(surveyId),
+        onSurveyUpdated,
+      ),
+    [onSurveyUpdated, runMutation],
+  )
+
   const clearError = useCallback(() => setError(null), [])
 
   return {
@@ -136,5 +160,7 @@ export function useSurveyMutations({
     saveSurvey,
     cloneTemplate,
     deleteSurvey,
+    archiveSurvey,
+    restoreSurvey,
   }
 }

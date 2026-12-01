@@ -71,6 +71,29 @@ test('suppresses PostgREST schema-cache details and uses workflow context', () =
   assert.doesNotMatch(userErrorMessage(error), /schema cache|list_organisation/i)
 })
 
+test('classifies a missing database column as unavailable server functionality', () => {
+  const error = normaliseClientError({
+    message: 'column survey.archived_at does not exist',
+    code: '42703',
+  }, 'Survey management is temporarily unavailable.')
+
+  assert.equal(error.code, 'CXE-SRV-002')
+  assert.equal(error.message, 'Survey management is temporarily unavailable.')
+  assert.doesNotMatch(userErrorMessage(error), /archived_at|42703/i)
+})
+
+test('extracts a PostgreSQL code from a failed HTTP response body', () => {
+  const error = normaliseClientError(
+    new Error('{"code":"42703","details":null,"hint":null,"message":"column survey.analytics_excluded does not exist"}'),
+    'Survey management is temporarily unavailable.',
+    400,
+  )
+
+  assert.equal(error.code, 'CXE-SRV-002')
+  assert.equal(error.message, 'Survey management is temporarily unavailable.')
+  assert.doesNotMatch(userErrorMessage(error), /analytics_excluded|42703/i)
+})
+
 test('keeps the contextual message when a normalised error reaches the toast provider', () => {
   const once = normaliseClientError({
     message: 'Could not find the function public.list_client_theme_summaries in the schema cache',

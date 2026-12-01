@@ -30,6 +30,7 @@ export function useSurvey(orgId, surveyId = 'all') {
       let surveyQuery = supabase
         .from('survey')
         .select('*')
+        .eq('analytics_excluded', false)
         .order('created_at', { ascending: false })
 
       if (orgId !== 'all') surveyQuery = surveyQuery.eq('org_id', orgId)

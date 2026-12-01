@@ -32,6 +32,9 @@ type SurveyRow = {
   updated_at: string | null
   open_link_enabled: boolean
   open_link_token: string
+  archived_at: string | null
+  archived_by: string | null
+  analytics_excluded: boolean
 }
 
 type TemplateRow = {
@@ -55,6 +58,7 @@ type RequestBody = {
   action?: unknown
   templateId?: unknown
   values?: unknown
+  excludeStatistics?: unknown
 }
 
 type ValidationResult =
@@ -64,7 +68,7 @@ type ValidationResult =
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const SURVEY_COLUMNS =
-  'id, org_id, title, description, assessment_type, is_full_culture_assessment, status, live_start, live_end, created_at, updated_at, open_link_enabled, open_link_token'
+  'id, org_id, title, description, assessment_type, is_full_culture_assessment, status, live_start, live_end, created_at, updated_at, open_link_enabled, open_link_token, archived_at, archived_by, analytics_excluded'
 
 function json(data: unknown, status = 200): Response {
   return Response.json(normaliseApiPayload(data, status), {
@@ -137,7 +141,7 @@ async function requireSuperadmin(request: Request) {
     }
   }
 
-  return { ok: true as const, admin }
+  return { ok: true as const, admin, actor: user }
 }
 
 function text(value: unknown): string {
@@ -272,6 +276,9 @@ function mapSurvey(row: SurveyRow) {
     updatedAt: row.updated_at || row.created_at || new Date(0).toISOString(),
     openLinkEnabled: row.open_link_enabled,
     openLinkToken: row.open_link_token,
+    archivedAt: row.archived_at,
+    archivedBy: row.archived_by,
+    analyticsExcluded: row.analytics_excluded,
   }
 }
 
@@ -423,6 +430,7 @@ async function handleCreate(
 async function handleUpdate(
   request: Request,
   admin: SupabaseClient,
+  actorId: string,
 ): Promise<Response> {
   const body = await readBody(request)
   const surveyId = text(body.id)
@@ -430,7 +438,54 @@ async function handleUpdate(
     return json({ error: 'A valid survey ID is required.' }, 400)
   }
 
-  if (text(body.action) === 'clone-template') {
+  const action = text(body.action)
+  if (action === 'archive' || action === 'restore') {
+    const current = await surveyById(admin, surveyId)
+    if (!current) return json({ error: 'Survey not found.' }, 404)
+
+    if (action === 'archive' && current.archived_at) {
+      return json({ error: 'This survey is already archived.' }, 409)
+    }
+    if (action === 'restore' && !current.archived_at) {
+      return json({ error: 'This survey is not archived.' }, 409)
+    }
+    if (
+      action === 'archive' &&
+      current.status === 'live' &&
+      (!current.live_end || Date.parse(current.live_end) > Date.now())
+    ) {
+      return json(
+        { error: 'Close this live or scheduled survey before archiving it.' },
+        409,
+      )
+    }
+
+    const now = new Date().toISOString()
+    const { data, error } = await admin
+      .from('survey')
+      .update(action === 'archive'
+        ? {
+          archived_at: now,
+          archived_by: actorId,
+          analytics_excluded: body.excludeStatistics === true,
+          open_link_enabled: false,
+          updated_at: now,
+        }
+        : {
+          archived_at: null,
+          archived_by: null,
+          analytics_excluded: false,
+          updated_at: now,
+        })
+      .eq('id', surveyId)
+      .select(SURVEY_COLUMNS)
+      .single()
+
+    if (error) throw error
+    return json({ survey: mapSurvey(data as SurveyRow) })
+  }
+
+  if (action === 'clone-template') {
     const templateId = text(body.templateId)
     if (!UUID_PATTERN.test(templateId)) {
       return json({ error: 'A valid survey template is required.' }, 400)
@@ -487,7 +542,7 @@ async function handleUpdate(
     return json({ survey: mapSurvey(updated) })
   }
 
-  if (text(body.action) !== 'update') {
+  if (action !== 'update') {
     return json({ error: 'Select a valid survey action.' }, 400)
   }
 
@@ -562,7 +617,7 @@ async function route(request: Request): Promise<Response> {
       case 'POST':
         return await handleCreate(request, auth.admin)
       case 'PATCH':
-        return await handleUpdate(request, auth.admin)
+        return await handleUpdate(request, auth.admin, auth.actor.id)
       case 'DELETE':
         return await handleDelete(request, auth.admin)
       default:

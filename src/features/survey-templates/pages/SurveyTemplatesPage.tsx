@@ -27,7 +27,7 @@ import type {
 
 type PageMode = 'list' | 'create' | 'edit'
 type ScopeFilter = 'all' | 'global' | 'organisation'
-type StatusFilter = 'all' | 'active' | 'inactive'
+type StatusFilter = 'current' | 'all' | 'active' | 'inactive' | 'archived'
 
 const selectClassName =
   'h-11 rounded-xl border border-[#DCE4EE] bg-white px-3.5 text-sm text-[#314966] outline-none transition focus:border-[#1BBFB0] focus:ring-3 focus:ring-[#1BBFB0]/20'
@@ -83,6 +83,7 @@ export default function SurveyTemplatesPage() {
     createTemplate,
     updateTemplate,
     changeTemplateActive,
+    changeTemplateArchived,
     removeTemplate,
   } = useSurveyTemplates()
   const {
@@ -93,7 +94,7 @@ export default function SurveyTemplatesPage() {
   const [mode, setMode] = useState<PageMode>('list')
   const [search, setSearch] = useState('')
   const [scope, setScope] = useState<ScopeFilter>('all')
-  const [status, setStatus] = useState<StatusFilter>('all')
+  const [status, setStatus] = useState<StatusFilter>('current')
   const [organisationId, setOrganisationId] = useState('all')
   const [openingTemplateId, setOpeningTemplateId] = useState<string | null>(null)
 
@@ -120,8 +121,10 @@ export default function SurveyTemplatesPage() {
       if (query && !searchable.includes(query)) return false
       if (scope === 'global' && template.organisationId) return false
       if (scope === 'organisation' && !template.organisationId) return false
-      if (status === 'active' && !template.active) return false
-      if (status === 'inactive' && template.active) return false
+      if (status === 'current' && template.archivedAt) return false
+      if (status === 'active' && (!template.active || template.archivedAt)) return false
+      if (status === 'inactive' && (template.active || template.archivedAt)) return false
+      if (status === 'archived' && !template.archivedAt) return false
       if (
         organisationId !== 'all' &&
         template.organisationId !== organisationId
@@ -131,10 +134,10 @@ export default function SurveyTemplatesPage() {
   }, [organisationId, organisationNames, scope, search, status, templates])
 
   const stats = useMemo(() => ({
-    total: templates.length,
-    global: templates.filter((template) => !template.organisationId).length,
-    organisation: templates.filter((template) => template.organisationId).length,
-    inactive: templates.filter((template) => !template.active).length,
+    total: templates.filter((template) => !template.archivedAt).length,
+    global: templates.filter((template) => !template.archivedAt && !template.organisationId).length,
+    organisation: templates.filter((template) => !template.archivedAt && template.organisationId).length,
+    archived: templates.filter((template) => template.archivedAt).length,
   }), [templates])
 
   function openCreate() {
@@ -265,7 +268,7 @@ export default function SurveyTemplatesPage() {
         <StatCard label="Total templates" value={stats.total} icon={FileStack} tone="blue" />
         <StatCard label="Global" value={stats.global} icon={Globe2} tone="teal" />
         <StatCard label="Organisation-specific" value={stats.organisation} icon={Building2} tone="purple" />
-        <StatCard label="Inactive" value={stats.inactive} icon={CircleOff} tone="grey" />
+        <StatCard label="Archived" value={stats.archived} icon={CircleOff} tone="grey" />
       </div>
 
       {pageError && (
@@ -317,9 +320,11 @@ export default function SurveyTemplatesPage() {
               className={selectClassName}
               aria-label="Filter by template status"
             >
-              <option value="all">All statuses</option>
+              <option value="current">Current</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
+              <option value="archived">Archived</option>
+              <option value="all">Current and archived</option>
             </select>
           </div>
         </div>
@@ -363,6 +368,8 @@ export default function SurveyTemplatesPage() {
         onSetActive={(template, active) =>
           changeTemplateActive(template.id, active)}
         onDelete={(template) => removeTemplate(template.id)}
+        onArchive={(template, archived) =>
+          changeTemplateArchived(template.id, archived)}
       />
     </section>
   )

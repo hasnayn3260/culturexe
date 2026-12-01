@@ -3,6 +3,8 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Archive,
+  ArchiveRestore,
   Building2,
   CircleCheck,
   CircleOff,
@@ -64,6 +66,10 @@ type SurveyTemplatesTableProps = {
   onDelete: (
     template: ManagedSurveyTemplateSummary,
   ) => Promise<unknown> | unknown
+  onArchive: (
+    template: ManagedSurveyTemplateSummary,
+    archived: boolean,
+  ) => Promise<unknown> | unknown
 }
 
 function formatDate(value: string): string {
@@ -91,16 +97,18 @@ function SortIcon({
     : <ArrowDown className="size-3.5 text-[#1BBFB0]" />
 }
 
-function StatusBadge({ active }: { active: boolean }) {
+function StatusBadge({ active, archived }: { active: boolean; archived: boolean }) {
   return (
     <Badge
       variant="outline"
-      className={active
+      className={archived
+        ? 'border-[#D9D2E9] bg-[#F6F3FB] text-[#6D58A8]'
+        : active
         ? 'border-[#9FE4DD] bg-[#E7F9F7] text-[#087C72]'
         : 'border-[#DCE3EA] bg-[#F3F5F7] text-[#6D7D90]'}
     >
-      <span className={`size-1.5 rounded-full ${active ? 'bg-[#1BBFB0]' : 'bg-[#94A3B8]'}`} />
-      {active ? 'Active' : 'Inactive'}
+      <span className={`size-1.5 rounded-full ${archived ? 'bg-[#6D58A8]' : active ? 'bg-[#1BBFB0]' : 'bg-[#94A3B8]'}`} />
+      {archived ? 'Archived' : active ? 'Active' : 'Inactive'}
     </Badge>
   )
 }
@@ -113,6 +121,7 @@ export default function SurveyTemplatesTable({
   onEdit,
   onSetActive,
   onDelete,
+  onArchive,
 }: SurveyTemplatesTableProps) {
   const [sortKey, setSortKey] = useState<SortKey>('updatedAt')
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
@@ -121,6 +130,9 @@ export default function SurveyTemplatesTable({
   const [confirmation, setConfirmation] = useState('')
   const [acknowledged, setAcknowledged] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [archiveTarget, setArchiveTarget] =
+    useState<ManagedSurveyTemplateSummary | null>(null)
+  const [archiveError, setArchiveError] = useState<string | null>(null)
   const organisationNames = useMemo(
     () => new Map(organisations.map((organisation) => [
       organisation.id,
@@ -177,6 +189,17 @@ export default function SurveyTemplatesTable({
     setConfirmation('')
     setAcknowledged(false)
     setDeleteError(null)
+  }
+
+  async function confirmArchive() {
+    if (!archiveTarget) return
+    setArchiveError(null)
+    try {
+      await onArchive(archiveTarget, true)
+      setArchiveTarget(null)
+    } catch (error) {
+      setArchiveError(error instanceof Error ? error.message : 'The template could not be archived.')
+    }
   }
 
   function closeDelete(force = false) {
@@ -320,7 +343,7 @@ export default function SurveyTemplatesTable({
                       {template.questionCount.toLocaleString('en-ZA')}
                     </td>
                     <td className="px-5 py-4">
-                      <StatusBadge active={template.active} />
+                      <StatusBadge active={template.active} archived={Boolean(template.archivedAt)} />
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-[#526A88]">
                       {formatDate(template.updatedAt)}
@@ -355,6 +378,7 @@ export default function SurveyTemplatesTable({
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => void onSetActive(template, !template.active)}
+                              disabled={Boolean(template.archivedAt)}
                             >
                               {template.active ? <CircleOff /> : <CircleCheck />}
                               {template.active ? 'Deactivate' : 'Activate'}
@@ -362,13 +386,26 @@ export default function SurveyTemplatesTable({
                           </DropdownMenuGroup>
                           <DropdownMenuSeparator />
                           <DropdownMenuGroup>
-                            <DropdownMenuItem
-                              onClick={() => openDelete(template)}
-                              className="text-[#B64032] focus:text-[#B64032]"
-                            >
-                              <Trash2 />
-                              Delete template
-                            </DropdownMenuItem>
+                            {template.archivedAt ? (
+                              <>
+                                <DropdownMenuItem onClick={() => void onArchive(template, false)}>
+                                  <ArchiveRestore />
+                                  Restore template
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => openDelete(template)} className="text-[#B64032] focus:text-[#B64032]">
+                                  <Trash2 />
+                                  Delete template
+                                </DropdownMenuItem>
+                              </>
+                            ) : (
+                              <DropdownMenuItem onClick={() => {
+                                setArchiveError(null)
+                                setArchiveTarget(template)
+                              }}>
+                                <Archive />
+                                Archive template
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuGroup>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -380,6 +417,30 @@ export default function SurveyTemplatesTable({
           </table>
         </div>
       </div>
+
+      <AlertDialog open={archiveTarget !== null} onOpenChange={(open) => {
+        if (!open) setArchiveTarget(null)
+      }}>
+        <AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-[18px] bg-white p-6 text-[#0D1F3C] sm:max-w-125">
+          <AlertDialogHeader className="items-start text-left">
+            <AlertDialogMedia className="bg-[#F0EDFB] text-[#6D58A8]"><Archive /></AlertDialogMedia>
+            <AlertDialogTitle>Archive this template?</AlertDialogTitle>
+            <AlertDialogDescription className="text-left leading-6 text-[#6D7D90]">
+              The template will no longer be available when creating surveys. Existing surveys created from it will not change, and the template can be restored later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {archiveError && <Alert variant="destructive"><AlertDescription>{archiveError}</AlertDescription></Alert>}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction type="button" onClick={(event) => {
+              event.preventDefault()
+              void confirmArchive()
+            }} className="bg-[#6D58A8] font-bold text-white hover:bg-[#5D4997]">
+              Archive template
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={deleteTarget !== null} onOpenChange={(open) => {
         if (!open) closeDelete()

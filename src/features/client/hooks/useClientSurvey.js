@@ -54,6 +54,7 @@ export function useClientSurvey(
           .from('survey')
           .select('*')
           .eq('org_id', orgId)
+          .is('archived_at', null)
           .order('created_at', { ascending: false })
         if (previewSurveyError) throw previewSurveyError
 
@@ -114,6 +115,7 @@ export function useClientSurvey(
         .select('*')
         .eq('org_id', orgId)
         .in('id', assignedSurveyIds)
+        .is('archived_at', null)
         .order('created_at', { ascending: false })
       if (svErr) throw svErr
 

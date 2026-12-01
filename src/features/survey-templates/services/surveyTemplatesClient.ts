@@ -45,6 +45,8 @@ export type SurveyTemplateQuestionInput = {
 export type ManagedSurveyTemplateSummary = SurveyTemplateSummary & {
   active: boolean
   createdBy: string | null
+  archivedAt: string | null
+  archivedBy: string | null
 }
 
 export type ManagedSurveyTemplate = ManagedSurveyTemplateSummary & {
@@ -231,4 +233,15 @@ export async function deleteSurveyTemplate(id: string): Promise<void> {
     method: 'DELETE',
     body: { id, action: 'delete' },
   })
+}
+
+export async function setSurveyTemplateArchived(
+  id: string,
+  archived: boolean,
+): Promise<ManagedSurveyTemplateSummary> {
+  const response = await templateRequest<SummaryResponse>({
+    method: 'PATCH',
+    body: { id, action: archived ? 'archive' : 'restore' },
+  })
+  return response.template
 }

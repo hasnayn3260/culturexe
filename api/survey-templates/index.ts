@@ -27,7 +27,7 @@ type TemplateSnapshot = {
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const TEMPLATE_COLUMNS =
-  'id, org_id, name, description, active, created_by, created_at, updated_at'
+  'id, org_id, name, description, active, created_by, created_at, updated_at, archived_at, archived_by'
 const QUESTION_COLUMNS =
   'id, template_id, text, hint, question_type, dimension, order_num, options, created_at, updated_at'
 
@@ -379,6 +379,12 @@ async function handleStatusUpdate(
     return json({ error: 'Select a valid active status.' }, 400)
   }
 
+  const current = await templateById(admin, templateId)
+  if (!current) return json({ error: 'Survey template not found.' }, 404)
+  if (current.archived_at) {
+    return json({ error: 'Restore this template before changing its active status.' }, 409)
+  }
+
   const { data, error } = await admin
     .from('survey_templates')
     .update({ active, updated_at: new Date().toISOString() })
@@ -399,6 +405,7 @@ async function handleStatusUpdate(
 async function handleUpdate(
   request: Request,
   admin: SupabaseClient,
+  actor: User,
 ): Promise<Response> {
   const body = await readBody(request)
   const templateId = text(body.id)
@@ -407,6 +414,31 @@ async function handleUpdate(
   }
 
   const action = text(body.action) || 'update'
+  if (action === 'archive' || action === 'restore') {
+    const current = await templateById(admin, templateId)
+    if (!current) return json({ error: 'Survey template not found.' }, 404)
+    if (action === 'archive' && current.archived_at) {
+      return json({ error: 'This survey template is already archived.' }, 409)
+    }
+    if (action === 'restore' && !current.archived_at) {
+      return json({ error: 'This survey template is not archived.' }, 409)
+    }
+    const { data, error } = await admin
+      .from('survey_templates')
+      .update(action === 'archive'
+        ? { archived_at: new Date().toISOString(), archived_by: actor.id, active: false }
+        : { archived_at: null, archived_by: null, active: true })
+      .eq('id', templateId)
+      .select(TEMPLATE_COLUMNS)
+      .single()
+    if (error) throw error
+    return json({
+      template: mapSurveyTemplate(
+        data as SurveyTemplateRow,
+        await questionCount(admin, templateId),
+      ),
+    })
+  }
   if (action === 'set-active') {
     return handleStatusUpdate(admin, templateId, body.active)
   }
@@ -478,6 +510,12 @@ async function handleDelete(
 
   const current = await templateById(admin, templateId)
   if (!current) return json({ error: 'Survey template not found.' }, 404)
+  if (!current.archived_at) {
+    return json(
+      { error: 'Archive this survey template before deleting it permanently.' },
+      409,
+    )
+  }
 
   const { error } = await admin
     .from('survey_templates')
@@ -499,7 +537,7 @@ async function route(request: Request): Promise<Response> {
       case 'POST':
         return await handleCreate(request, auth.admin, auth.actor)
       case 'PATCH':
-        return await handleUpdate(request, auth.admin)
+        return await handleUpdate(request, auth.admin, auth.actor)
       case 'DELETE':
         return await handleDelete(request, auth.admin)
       default:
