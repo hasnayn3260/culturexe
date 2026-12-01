@@ -3,8 +3,10 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, Bell, CalendarClock, CheckCir
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import ClientHistoricalOverview from '@/features/client/components/ClientHistoricalOverview'
 import { getEffectiveSurveyStatus } from '@/features/survey/utils/surveyStatus'
 import type { ClientCultureScore } from '@/features/client/hooks/useClientCultureScoreHistory'
+import type { ClientDimensionResult, ClientThemeSummary } from '@/features/client/hooks/useClientHistoricalResults'
 import type { NewsUpdate } from '@/features/news/types'
 
 type ClientSurvey = {
@@ -24,6 +26,12 @@ type ClientHomePageProps = {
   cultureScoreError: string | null
   unreadNewsCount: number
   latestNewsUpdate: NewsUpdate | null
+  historicalDimensions: ClientDimensionResult[]
+  historicalThemes: ClientThemeSummary[]
+  historicalResultsLoading: boolean
+  historicalResultsError: string | null
+  historicalThemeError: string | null
+  onViewHistoricalResults: () => void
   previewMode?: boolean
 }
 
@@ -56,6 +64,12 @@ export default function ClientHomePage({
   cultureScoreError,
   unreadNewsCount,
   latestNewsUpdate,
+  historicalDimensions,
+  historicalThemes,
+  historicalResultsLoading,
+  historicalResultsError,
+  historicalThemeError,
+  onViewHistoricalResults,
   previewMode = false,
 }: ClientHomePageProps) {
   const [now, setNow] = useState(() => Date.now())
@@ -65,7 +79,10 @@ export default function ClientHomePage({
   }, [])
 
   const { liveSurvey, nextSurvey, lastSurvey } = useMemo(() => {
-    const live = surveys.find((item) => getEffectiveSurveyStatus(item, now) === 'live') || null
+    const live = surveys.find((item) => (
+      getEffectiveSurveyStatus(item, now) === 'live'
+      && (previewMode || !item.clientRespondent?.submitted_at)
+    )) || null
     const scheduled = surveys
       .filter((item) => getEffectiveSurveyStatus(item, now) === 'scheduled' && item.live_start)
       .sort((a, b) => new Date(a.live_start!).getTime() - new Date(b.live_start!).getTime())
@@ -73,7 +90,7 @@ export default function ClientHomePage({
       .filter((item) => getEffectiveSurveyStatus(item, now) === 'closed' && item.live_end)
       .sort((a, b) => new Date(b.live_end!).getTime() - new Date(a.live_end!).getTime())
     return { liveSurvey: live, nextSurvey: scheduled[0] || null, lastSurvey: past[0] || null }
-  }, [now, surveys])
+  }, [now, previewMode, surveys])
 
   const countdown = differenceParts(nextSurvey?.live_start, now)
   const daysSinceLast = lastSurvey?.live_end
@@ -129,6 +146,15 @@ export default function ClientHomePage({
           </CardContent>
         </Card>
       </section>
+
+      <ClientHistoricalOverview
+        dimensions={historicalDimensions}
+        themes={historicalThemes}
+        loading={historicalResultsLoading}
+        dimensionError={historicalResultsError}
+        themeError={historicalThemeError}
+        onViewAll={onViewHistoricalResults}
+      />
 
       <Card className="overflow-hidden border-[#DCE5EF] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
         <CardContent className="p-0">
@@ -266,12 +292,12 @@ export default function ClientHomePage({
         </div>
       )}
 
-      {!liveSurvey && !nextSurvey && !lastSurvey && (
+      {!liveSurvey && !nextSurvey && (
         <Card className="border-[#DFE6EE] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
           <CardContent className="py-14 text-center">
             <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-[#EEF5FB] text-[#2A78B5]"><ClipboardList /></div>
-            <h2 className="mt-4 text-lg font-extrabold text-[#0D1F3C]">{previewMode ? 'No surveys for this organisation' : 'No surveys assigned'}</h2>
-            <p className="mt-2 text-sm text-[#7A8DA5]">{previewMode ? 'Choose another organisation or create a survey for this organisation.' : 'Surveys you are invited or added to will appear here.'}</p>
+            <h2 className="mt-4 text-lg font-extrabold text-[#0D1F3C]">{previewMode ? 'No active surveys for this organisation' : 'No active surveys'}</h2>
+            <p className="mt-2 text-sm text-[#7A8DA5]">{previewMode ? 'Choose another organisation or review its historical results.' : 'There are currently no active surveys available for you to complete.'}</p>
           </CardContent>
         </Card>
       )}

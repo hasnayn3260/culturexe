@@ -169,6 +169,23 @@ Resume point:
   assignment/super-admin preview scope, published-only client output and
   exclusion of raw answer/identity fields.
 
+## CXW-24 client dashboard completion — 1 December 2026
+
+- Added a compact Historical Results overview directly beneath the three client
+  Home summary cards. It shows separate Culture and 360° dimension sparklines,
+  the latest published themes and a link to the established full Historical
+  Results page; the detailed page and its selectors were not removed.
+- Historical aggregate data now loads on Home as well as on the detailed page,
+  while retaining the existing assignment-only and read-only preview scope.
+- Preserved the scheduled-survey countdown, current survey card, days-since-last
+  survey and days-to-next-survey blocks.
+- Home now shows “There are currently no active surveys available for you to
+  complete.” whenever there is no live or scheduled assigned survey, without
+  hiding past-survey information.
+- Active Surveys now separates live/upcoming assignments from completed and
+  closed survey history. Draft surveys are not exposed in the client list, and
+  completed surveys remain reviewable without being presented as actionable.
+
 ## CXW-22 issue reporting — 30 November 2026
 
 - Added authenticated page-issue reporting from a persistent top-bar button

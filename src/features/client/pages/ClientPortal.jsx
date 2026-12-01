@@ -344,7 +344,7 @@ export default function ClientPortal() {
     error: historicalResultsError,
     themeError: historicalThemeError,
   } = useClientHistoricalResults(
-    Boolean(screen === 'historical-results' && user?.id && effectiveOrganisationId),
+    Boolean((screen === 'home' || screen === 'historical-results') && user?.id && effectiveOrganisationId),
     isReadOnlyPreview ? effectiveOrganisationId : null,
   )
 
@@ -645,6 +645,12 @@ export default function ClientPortal() {
             cultureScoreError={cultureScoreError}
             unreadNewsCount={isReadOnlyPreview ? newsUpdates.length : unreadNewsCount}
             latestNewsUpdate={newsUpdates[0] || null}
+            historicalDimensions={historicalDimensions}
+            historicalThemes={historicalThemes}
+            historicalResultsLoading={historicalResultsLoading}
+            historicalResultsError={historicalResultsError}
+            historicalThemeError={historicalThemeError}
+            onViewHistoricalResults={() => setScreen('historical-results')}
             previewMode={isReadOnlyPreview}
           />
         )}
