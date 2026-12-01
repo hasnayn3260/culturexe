@@ -68,7 +68,7 @@ export function stageError(
 import {
   classifyError,
   type NormalisedError,
-} from '../shared/errorCatalog.ts'
+} from '../shared/errorCatalog.js'
 
 
 export type ApiErrorPayload = {
