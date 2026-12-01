@@ -78,6 +78,16 @@ function automaticFingerprintPart(value: string): string {
     .trim()
 }
 
+function stableComponentFingerprint(value: string | null): string {
+  return (value || '')
+    // Vite adds changing module timestamps and dependency versions during
+    // development. They identify the same component failure and must not
+    // create a fresh issue every time Fast Refresh runs.
+    .replace(/\?(?:t|v)=[^):\s]+/g, '')
+    .replace(/:\d+:\d+/g, '')
+    .slice(0, 500)
+}
+
 function parseJson(value: FormDataEntryValue | null): Record<string, unknown> {
   if (typeof value !== 'string') return {}
   try { return objectValue(JSON.parse(value)) } catch { return {} }
@@ -268,7 +278,7 @@ async function createAutomaticReport(request: Request, auth: Authenticated): Pro
     source,
     code,
     route.split('?')[0],
-    component || '',
+    stableComponentFingerprint(component),
     automaticFingerprintPart(technicalMessage),
   ].join('|')).digest('hex')
   const requestedOrg = text(input.organisationId, 50)

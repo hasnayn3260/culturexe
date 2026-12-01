@@ -16,6 +16,8 @@ import {
 type ToastType = 'success' | 'error'
 type ShowToast = (message: unknown, type?: ToastType) => void
 
+const CULTUREXE_TOAST_EVENT = 'culturexe:toast'
+
 type ToastItem = {
   id: number
   message: string
@@ -23,6 +25,16 @@ type ToastItem = {
 }
 
 const ToastContext = createContext<ShowToast | null>(null)
+
+// Fast Refresh can briefly leave a refreshed consumer connected to the old
+// provider module. Route that transition through a DOM event rather than
+// crashing the entire page because the two context objects do not yet match.
+const fallbackToast: ShowToast = (message, type = 'success') => {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent(CULTUREXE_TOAST_EVENT, {
+    detail: { message, type },
+  }))
+}
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([])
@@ -52,14 +64,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const handleApplicationError = (event: Event) => {
       showToast((event as CustomEvent<unknown>).detail, 'error')
     }
+    const handleToast = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: unknown; type?: ToastType }>).detail
+      showToast(detail?.message, detail?.type)
+    }
 
     window.addEventListener('error', handleWindowError)
     window.addEventListener('unhandledrejection', handleUnhandledRejection)
     window.addEventListener(CULTUREXE_ERROR_EVENT, handleApplicationError)
+    window.addEventListener(CULTUREXE_TOAST_EVENT, handleToast)
     return () => {
       window.removeEventListener('error', handleWindowError)
       window.removeEventListener('unhandledrejection', handleUnhandledRejection)
       window.removeEventListener(CULTUREXE_ERROR_EVENT, handleApplicationError)
+      window.removeEventListener(CULTUREXE_TOAST_EVENT, handleToast)
     }
   }, [showToast])
 
@@ -95,6 +113,5 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function useToast(): ShowToast {
   const context = useContext(ToastContext)
-  if (!context) throw new Error('useToast must be used within ToastProvider')
-  return context
+  return context || fallbackToast
 }
