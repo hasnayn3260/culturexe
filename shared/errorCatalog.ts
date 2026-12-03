@@ -95,6 +95,7 @@ export function classifyError(input: {
   else if (sourceCode === '23505') code = 'CXE-DATA-002'
   else if (sourceCode === '23503' || sourceCode === '23514') code = 'CXE-VAL-001'
   else if (sourceCode === 'PGRST202' || sourceCode === '42703') code = 'CXE-SRV-002'
+  else if (sourceCode === '42702') code = 'CXE-SRV-001'
   else if (/^(?:PGRST|AUTH)/i.test(sourceCode) || sourceCode === '42P01') code = 'CXE-SRV-001'
   else if (status === 401) code = /expired|session/.test(lower) ? 'CXE-AUTH-002' : 'CXE-AUTH-001'
   else if (status === 403) code = 'CXE-AUTH-003'

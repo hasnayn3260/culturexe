@@ -94,6 +94,18 @@ test('extracts a PostgreSQL code from a failed HTTP response body', () => {
   assert.doesNotMatch(userErrorMessage(error), /analytics_excluded|42703/i)
 })
 
+test('classifies an ambiguous database query as a server defect, not validation', () => {
+  const error = normaliseClientError(
+    new Error('{"code":"42702","details":"It could refer to either a PL/pgSQL variable or a table column.","hint":null,"message":"column reference respondent_id is ambiguous"}'),
+    'The survey visit could not be recorded.',
+    400,
+  )
+
+  assert.equal(error.code, 'CXE-SRV-001')
+  assert.equal(error.message, 'The survey visit could not be recorded.')
+  assert.doesNotMatch(userErrorMessage(error), /respondent_id|42702|PL\/pgSQL/i)
+})
+
 test('keeps the contextual message when a normalised error reaches the toast provider', () => {
   const once = normaliseClientError({
     message: 'Could not find the function public.list_client_theme_summaries in the schema cache',

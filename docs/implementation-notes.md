@@ -346,3 +346,20 @@ Resume point:
   third for staff. Client accounts receive the same password and session
   controls from their profile menu, without exposing MFA or the super-admin
   impersonation audit.
+
+## Survey access ambiguity repair — 3 December 2026
+
+- Investigated BUG-00017 and confirmed it was the earlier local Vite hot-refresh
+  crash around the Toast provider. The provider/context boundary is already
+  separated, the dependency tree contains one React instance and production
+  builds do not reproduce it.
+- Repaired BUG-00018 in `record_survey_access`. The function's returned
+  `respondent_id` field conflicted with PostgreSQL column inference in the
+  idempotent `ON CONFLICT` clause. The forward migration now targets the named
+  unique constraint and uses local result variables.
+- The repair preserves first/repeat classification, page-load idempotency,
+  access counters, token validation, CX001/CX004/CX007 error mapping and the
+  existing anon/authenticated/service-role execution contract.
+- PostgreSQL `42702` is now classified as `CXE-SRV-001`, rather than
+  `CXE-VAL-001`, so internal query ambiguity is logged as a backend defect and
+  raw SQL detail remains out of the user-facing toast.
