@@ -21,22 +21,26 @@ import ClientPortal     from './features/client/pages/ClientPortal'
 import HowToGuide      from './pages/HowToGuide'
 import BugReportProvider from './features/bug-reporting/components/BugReportProvider'
 import AutomaticErrorReporter from './features/bug-reporting/components/AutomaticErrorReporter'
+import ImpersonationBanner from './features/impersonation/ImpersonationBanner'
+import ImpersonationSessionPage from './features/impersonation/ImpersonationSessionPage'
 
 export default function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
         <ToastProvider>
-          <TooltipProvider>
-            <AppUpdatePrompt />
-            <BrowserRouter>
-              <AutomaticErrorReporter />
-              <ErrorBoundary>
-              <Routes>
-              <Route path="/"               element={<Home />} />
-              <Route path="/login"          element={<Login />} />
-              <Route path="/signup"         element={<Signup />} />
-              <Route path="/admin-register" element={<AdminRegister />} />
+          <ImpersonationBanner>
+            <TooltipProvider>
+              <AppUpdatePrompt />
+              <BrowserRouter>
+                <AutomaticErrorReporter />
+                <ErrorBoundary>
+                <Routes>
+                <Route path="/"               element={<Home />} />
+                <Route path="/login"          element={<Login />} />
+                <Route path="/signup"         element={<Signup />} />
+                <Route path="/admin-register" element={<AdminRegister />} />
+                <Route path="/impersonation-session" element={<ImpersonationSessionPage />} />
 
               <Route path="/app" element={
                 <ProtectedRoute requiredRole={['consultant', 'superadmin']}>
@@ -67,11 +71,12 @@ export default function App() {
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/change-temporary-password" element={<ChangeTemporaryPassword />} />
               <Route path="/how-to-guide" element={<HowToGuide />} />
-              </Routes>
-              <BugReportProvider />
-              </ErrorBoundary>
-            </BrowserRouter>
-          </TooltipProvider>
+                </Routes>
+                <BugReportProvider />
+                </ErrorBoundary>
+              </BrowserRouter>
+            </TooltipProvider>
+          </ImpersonationBanner>
         </ToastProvider>
       </AuthProvider>
     </ErrorBoundary>

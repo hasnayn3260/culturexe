@@ -10,7 +10,7 @@ import {
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { useToast } from '@/components/Toast.tsx'
+import { useToast } from '@/components/toastContext'
 import {
   Dialog,
   DialogContent,

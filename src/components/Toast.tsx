@@ -1,7 +1,5 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useState,
   type ReactNode,
@@ -12,28 +10,17 @@ import {
   CULTUREXE_ERROR_EVENT,
   userErrorMessage,
 } from '@/lib/errors/normaliseClientError'
-
-type ToastType = 'success' | 'error'
-type ShowToast = (message: unknown, type?: ToastType) => void
-
-const CULTUREXE_TOAST_EVENT = 'culturexe:toast'
+import {
+  CULTUREXE_TOAST_EVENT,
+  ToastContext,
+  type ShowToast,
+  type ToastType,
+} from './toastContext'
 
 type ToastItem = {
   id: number
   message: string
   type: ToastType
-}
-
-const ToastContext = createContext<ShowToast | null>(null)
-
-// Fast Refresh can briefly leave a refreshed consumer connected to the old
-// provider module. Route that transition through a DOM event rather than
-// crashing the entire page because the two context objects do not yet match.
-const fallbackToast: ShowToast = (message, type = 'success') => {
-  if (typeof window === 'undefined') return
-  window.dispatchEvent(new CustomEvent(CULTUREXE_TOAST_EVENT, {
-    detail: { message, type },
-  }))
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -109,9 +96,4 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       `}</style>
     </ToastContext.Provider>
   )
-}
-
-export function useToast(): ShowToast {
-  const context = useContext(ToastContext)
-  return context || fallbackToast
 }

@@ -1,14 +1,46 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import supabase from '../lib/supabaseClient'
 import { validatePassword } from '../lib/passwordPolicy'
+import { AuthContext } from './authContextCore'
+import {
+  beginImpersonation,
+  checkImpersonation,
+  endImpersonation,
+} from '../features/impersonation/impersonationClient'
 
-const AuthContext = createContext(null)
+const IMPERSONATION_STORAGE_KEY = 'culturexe:impersonation-session'
+
+function readImpersonation() {
+  try {
+    const value = window.sessionStorage.getItem(IMPERSONATION_STORAGE_KEY)
+    if (!value) return null
+    const parsed = JSON.parse(value)
+    if (
+      !parsed?.sessionId ||
+      !parsed?.expiresAt ||
+      !parsed?.target?.id
+    ) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function storeImpersonation(value) {
+  if (value) {
+    window.sessionStorage.setItem(IMPERSONATION_STORAGE_KEY, JSON.stringify(value))
+  } else {
+    window.sessionStorage.removeItem(IMPERSONATION_STORAGE_KEY)
+  }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser]       = useState(null)
   const [profile, setProfile] = useState(null)
   const [role, setRole]       = useState(null)
   const [loading, setLoading] = useState(true)
+  const [impersonation, setImpersonation] = useState(() => readImpersonation())
+  const stoppingImpersonation = useRef(false)
 
   const loadProfile = useCallback(async (authUser) => {
     if (!authUser) {
@@ -33,6 +65,11 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
+      const stored = readImpersonation()
+      if (stored && session?.user?.id !== stored.target.id) {
+        storeImpersonation(null)
+        setImpersonation(null)
+      }
       loadProfile(session?.user ?? null).finally(() => setLoading(false))
     })
 
@@ -45,6 +82,98 @@ export function AuthProvider({ children }) {
 
     return () => subscription.unsubscribe()
   }, [loadProfile])
+
+  const closeImpersonationTab = useCallback(async (
+    notifyServer = true,
+    reason = 'returned',
+  ) => {
+    const current = readImpersonation()
+    if (!current || stoppingImpersonation.current) return
+    stoppingImpersonation.current = true
+    try {
+      if (notifyServer) {
+        await endImpersonation(current.sessionId, reason).catch(() => undefined)
+      }
+      await supabase.auth.signOut().catch(() => undefined)
+      storeImpersonation(null)
+      setImpersonation(null)
+      window.close()
+      window.setTimeout(() => {
+        if (!window.closed) window.location.replace('/')
+      }, 150)
+    } finally {
+      stoppingImpersonation.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!impersonation) return undefined
+
+    const expiry = new Date(impersonation.expiresAt).getTime()
+    const expiryDelay = expiry - Date.now()
+    if (!Number.isFinite(expiry) || expiryDelay <= 0) {
+      void closeImpersonationTab(true, 'expired')
+      return undefined
+    }
+
+    const verify = async () => {
+      if (expiry <= Date.now()) {
+        await closeImpersonationTab(true, 'expired')
+        return
+      }
+      try {
+        const result = await checkImpersonation(impersonation.sessionId)
+        if (!result.active) {
+          await closeImpersonationTab(false)
+        }
+      } catch {
+        // A transient connectivity error must not discard either session. The
+        // hard local expiry still guarantees that impersonation ends on time.
+      }
+    }
+
+    void verify()
+    const expiryTimeout = window.setTimeout(
+      () => void closeImpersonationTab(true, 'expired'),
+      expiryDelay,
+    )
+    const interval = window.setInterval(() => void verify(), 60_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void verify()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearTimeout(expiryTimeout)
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [closeImpersonationTab, impersonation])
+
+  async function startImpersonation(targetUserId) {
+    if (role !== 'superadmin') throw new Error('Super-admin access is required.')
+    if (impersonation) throw new Error('Return to the administrator account before starting another impersonation.')
+    return beginImpersonation(targetUserId)
+  }
+
+  const acceptImpersonation = useCallback(async (issued) => {
+    const stored = {
+      sessionId: issued.sessionId,
+      expiresAt: issued.expiresAt,
+      target: issued.target,
+      impersonator: issued.impersonator,
+    }
+
+    const { data, error } = await supabase.auth.verifyOtp({
+      token_hash: issued.tokenHash,
+      type: issued.verificationType,
+    })
+    if (error || !data.session) {
+      throw error || new Error('The temporary user session was not created.')
+    }
+    storeImpersonation(stored)
+    setImpersonation(stored)
+    return issued.target
+  }, [])
 
   async function signIn(emailOrUsername, password) {
     let email = emailOrUsername
@@ -203,19 +332,25 @@ export function AuthProvider({ children }) {
   }
 
   async function signOut() {
+    const current = readImpersonation()
+    if (current) {
+      await endImpersonation(current.sessionId, 'sign_out').catch(() => undefined)
+      storeImpersonation(null)
+      setImpersonation(null)
+    }
     await supabase.auth.signOut()
     setUser(null); setProfile(null); setRole(null)
+    if (current && window.name === 'culturexe-impersonation-tab') {
+      window.close()
+      window.setTimeout(() => {
+        if (!window.closed) window.location.replace('/')
+      }, 150)
+    }
   }
 
   return (
-    <AuthContext.Provider value={{ user, profile, role, loading, signIn, signInWithMagicLink, signUp, updateProfile, resetPasswordForEmail, updatePassword, completeTemporaryPasswordChange, signOut }}>
+    <AuthContext.Provider value={{ user, profile, role, loading, impersonation, startImpersonation, acceptImpersonation, stopImpersonation: closeImpersonationTab, signIn, signInWithMagicLink, signUp, updateProfile, resetPasswordForEmail, updatePassword, completeTemporaryPasswordChange, signOut }}>
       {children}
     </AuthContext.Provider>
   )
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>')
-  return ctx
 }

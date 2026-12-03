@@ -420,15 +420,13 @@ export default function ConsultantSidebar({
                       <UserRound className="text-[#4A6380]" />
                       My Profile
                     </DropdownMenuItem>
-                    {variant === 'consultant' && (
-                      <DropdownMenuItem
-                        onClick={() => onScreenChange('settings')}
-                        className="gap-2 rounded-lg px-2 py-2 text-[13px] focus:bg-[#F7F9FC] focus:text-[#0D1F3C]"
-                      >
-                        <Settings className="text-[#4A6380]" />
-                        Settings
-                      </DropdownMenuItem>
-                    )}
+                    <DropdownMenuItem
+                      onClick={() => onScreenChange('settings')}
+                      className="gap-2 rounded-lg px-2 py-2 text-[13px] focus:bg-[#F7F9FC] focus:text-[#0D1F3C]"
+                    >
+                      <Settings className="text-[#4A6380]" />
+                      Settings
+                    </DropdownMenuItem>
                   </DropdownMenuGroup>
 
                   <DropdownMenuSeparator className="bg-[#E2E8F0]" />

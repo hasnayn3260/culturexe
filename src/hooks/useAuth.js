@@ -1,3 +1,3 @@
-// Re-exports useAuth from the single AuthContext.
+// Re-exports useAuth from the single, Fast Refresh-stable AuthContext.
 // All imports of '../hooks/useAuth' continue working unchanged.
-export { useAuth } from '../context/AuthContext'
+export { useAuth } from '../context/authContextCore'

@@ -14,6 +14,7 @@ import {
   MoreHorizontal,
   Pencil,
   Trash2,
+  UserRoundCog,
 } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
@@ -43,6 +44,7 @@ type UsersTableProps = {
   onActivate: (user: ManagedUser) => void
   onDeactivate: (user: ManagedUser) => void
   onDelete: (user: ManagedUser) => void
+  onImpersonate: (user: ManagedUser) => void
   pendingUserId?: string | null
 }
 
@@ -266,6 +268,7 @@ export default function UsersTable({
   onActivate,
   onDeactivate,
   onDelete,
+  onImpersonate,
   pendingUserId = null,
 }: UsersTableProps) {
   const scrollContainer = useRef<HTMLDivElement>(null)
@@ -471,6 +474,15 @@ export default function UsersTable({
                             <Pencil className="text-[#4A6380]" />
                             Edit user
                           </DropdownMenuItem>
+                          {user.role !== 'superadmin' && user.active && user.emailConfirmedAt && (
+                            <DropdownMenuItem
+                              onClick={() => onImpersonate(user)}
+                              className="gap-2 rounded-lg px-2 py-2 text-[13px] focus:bg-[#FFF8E4] focus:text-[#5E4914]"
+                            >
+                              <UserRoundCog className="text-[#9A7217]" />
+                              Impersonate user
+                            </DropdownMenuItem>
+                          )}
                           {user.active ? (
                             <DropdownMenuItem
                               onClick={() => onDeactivate(user)}

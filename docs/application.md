@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **181 frontend source files**, **23 server TypeScript files**, **31 database migrations**, and **25 SQL validators**.
+The repository currently contains **191 frontend source files**, **24 server TypeScript files**, **33 database migrations**, and **27 SQL validators**.
 
 ## Technology Stack
 
@@ -99,6 +99,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `/login` | `Login` | Public or token-scoped | None |
 | `/signup` | `Signup` | Public or token-scoped | None |
 | `/admin-register` | `AdminRegister` | Public or token-scoped | None |
+| `/impersonation-session` | `ImpersonationSessionPage` | Public or token-scoped | None |
 | `/app` | `Inline route tree` | consultant, superadmin | ProtectedRoute, MFA |
 | `/client` | `Inline route tree` | client, superadmin | ProtectedRoute |
 | `/assess/:token` | `Assessment` | Public or token-scoped | None |
@@ -116,14 +117,15 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `analytics` | 14 | 0 | 5 | 1 | 0 |
 | `bug-reporting` | 11 | 2 | 2 | 2 | 1 |
 | `client` | 12 | 5 | 3 | 4 | 0 |
+| `impersonation` | 3 | 0 | 0 | 0 | 0 |
 | `mfa` | 3 | 0 | 2 | 0 | 1 |
 | `navigation` | 2 | 0 | 2 | 0 | 0 |
 | `news` | 6 | 2 | 0 | 3 | 0 |
 | `organisations` | 9 | 1 | 4 | 1 | 1 |
-| `profile` | 4 | 2 | 2 | 0 | 0 |
+| `profile` | 8 | 2 | 5 | 0 | 1 |
 | `survey` | 23 | 2 | 10 | 5 | 2 |
 | `survey-templates` | 6 | 1 | 2 | 2 | 1 |
-| `users` | 13 | 1 | 5 | 1 | 1 |
+| `users` | 14 | 1 | 6 | 1 | 1 |
 
 ### Cross-feature imports
 
@@ -141,6 +143,7 @@ flowchart LR
   survey --> analytics
   survey --> organisations
   survey --> survey_templates
+  users --> impersonation
   users --> organisations
 ```
 
@@ -157,6 +160,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 | `/api/email/engagement` | Handler-defined | `api/email/engagement.ts` |
 | `/api/email/postmark` | Handler-defined | `api/email/postmark.ts` |
 | `/api/errors` | Handler-defined | `api/errors.ts` |
+| `/api/impersonation` | `POST`, `GET`, `DELETE` | `api/impersonation/index.ts` |
 | `/api/organisations` | Handler-defined | `api/organisations/index.ts` |
 | `/api/organisations/model` | Handler-defined | `api/organisations/model.ts` |
 | `/api/survey-templates` | Handler-defined | `api/survey-templates/index.ts` |
@@ -184,13 +188,14 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 
 ## Database and Row-Level Security
 
-The migration history defines **18 detected application tables**, **18 RLS-enabled tables**, and **51 named policies**.
+The migration history defines **19 detected application tables**, **19 RLS-enabled tables**, and **51 named policies**.
 
 | Table | RLS enabled | Detected policies |
 | --- | --- | --- |
 | `bug_report_attachments` | Yes | 1 |
 | `bug_report_events` | Yes | 1 |
 | `bug_reports` | Yes | 1 |
+| `impersonation_sessions` | Yes | 0 |
 | `news_update_organisations` | Yes | 3 |
 | `news_update_views` | Yes | 5 |
 | `news_updates` | Yes | 3 |
@@ -229,6 +234,8 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.list_client_dimension_score_history`
 - `public.list_client_open_theme_history`
 - `public.list_client_theme_summaries`
+- `public.list_impersonation_audit`
+- `public.list_my_auth_sessions`
 - `public.list_my_culture_score_history`
 - `public.list_my_profile_managers`
 - `public.list_organisation_culture_score_history`
@@ -237,6 +244,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.record_survey_email_event`
 - `public.record_survey_email_message`
 - `public.register_open_respondent`
+- `public.revoke_my_auth_session`
 - `public.save_news_update`
 - `public.save_survey_draft`
 - `public.save_survey_result_theme`
@@ -288,6 +296,8 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 | `20261201100000` | Archive Surveys And Templates | `supabase/migrations/20261201100000_archive_surveys_and_templates.sql` |
 | `20261201101000` | Apply Archive Analytics Exclusions | `supabase/migrations/20261201101000_apply_archive_analytics_exclusions.sql` |
 | `20261201110000` | Archive Bug Reports | `supabase/migrations/20261201110000_archive_bug_reports.sql` |
+| `20261203120000` | Superadmin Impersonation | `supabase/migrations/20261203120000_superadmin_impersonation.sql` |
+| `20261203130000` | Account Session Management | `supabase/migrations/20261203130000_account_session_management.sql` |
 
 ## Email and Webhook Surfaces
 
@@ -344,6 +354,7 @@ Only environment-variable names are documented. Values and secrets are never rea
 - `CULTUREXE_BANNER_URL`
 - `CULTUREXE_LOGO_URL`
 - `DEV`
+- `IMPERSONATION_EXPIRATION_MINUTES`
 - `POSTMARK_BUG_RECEIPT_TEMPLATE_ALIAS`
 - `POSTMARK_BUG_STATUS_TEMPLATE_ALIAS`
 - `POSTMARK_FROM_ACCOUNTS`
@@ -376,7 +387,7 @@ Only environment-variable names are documented. Values and secrets are never rea
 
 ## Tests and Database Validators
 
-The repository contains **35 detected automated test or validator files**.
+The repository contains **37 detected automated test or validator files**.
 
 ### Application tests
 
@@ -395,6 +406,7 @@ The repository contains **35 detected automated test or validator files**.
 
 | Validator | Source |
 | --- | --- |
+| Account Session Management | `supabase/validators/validate_account_session_management.sql` |
 | Apply Archive Analytics Exclusions | `supabase/validators/validate_apply_archive_analytics_exclusions.sql` |
 | Archive Bug Reports | `supabase/validators/validate_archive_bug_reports.sql` |
 | Archive Surveys And Templates | `supabase/validators/validate_archive_surveys_and_templates.sql` |
@@ -418,6 +430,7 @@ The repository contains **35 detected automated test or validator files**.
 | Secure News Functions | `supabase/validators/validate_secure_news_functions.sql` |
 | Secure Survey File Uploads | `supabase/validators/validate_secure_survey_file_uploads.sql` |
 | Superadmin Client Preview | `supabase/validators/validate_superadmin_client_preview.sql` |
+| Superadmin Impersonation | `supabase/validators/validate_superadmin_impersonation.sql` |
 | Survey Engagement Analytics | `supabase/validators/validate_survey_engagement_analytics.sql` |
 | Track Unique Repeat Survey Access | `supabase/validators/validate_track_unique_repeat_survey_access.sql` |
 
@@ -425,15 +438,15 @@ The repository contains **35 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 181 |
-| Feature modules | 11 |
-| Server TypeScript files | 23 |
-| Supabase migrations | 31 |
-| Supabase validators | 25 |
-| Database tables detected | 18 |
-| Database functions detected | 31 |
+| Frontend source files | 191 |
+| Feature modules | 12 |
+| Server TypeScript files | 24 |
+| Supabase migrations | 33 |
+| Supabase validators | 27 |
+| Database tables detected | 19 |
+| Database functions detected | 34 |
 | Database triggers detected | 5 |
-| Environment keys detected | 36 |
+| Environment keys detected | 37 |
 | Error codes detected | 22 |
 
 ---

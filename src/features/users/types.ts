@@ -65,6 +65,7 @@ export type ManagedUser = {
   providers: string[]
   providerType: string | null
   authCreatedAt: string | null
+  emailConfirmedAt: string | null
   profileCreatedAt: string | null
   lastSignInAt: string | null
 }

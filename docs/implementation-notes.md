@@ -13,6 +13,30 @@
 - Project planning and strategy management already belong to another product. Implementing the same capability in CultureXe would duplicate product functionality and development effort.
 - Treat CXW-25 as out of scope when planning or recommending the next CultureXe work item unless the user explicitly reverses this decision.
 
+## CXW-29 super-admin impersonation — 3 December 2026
+
+- Added a Users and profiles action that lets an active super admin start a
+  temporary session as an active, verified, non-super-admin user.
+- Impersonation switches into a real Supabase target-user session. Existing
+  RLS, organisation scoping, assigned-survey visibility and client navigation
+  therefore remain authoritative; no parallel browser-side permission model
+  was introduced.
+- Impersonation opens in a separate named browser tab. That tab uses isolated
+  session storage, while the original administrator tab remains on the normal
+  administrator session. No administrator token is transferred to the
+  impersonation tab. A persistent banner identifies the impersonated account,
+  shows the remaining time and provides Return to admin.
+- Sessions last no more than 60 minutes. Returning, signing out, server-side
+  invalidation or reaching the exact expiry closes the impersonation tab. The
+  client also checks server validity every minute and closes the tab if the
+  origin loses active super-admin access or the target becomes inactive or
+  privileged.
+- Added a service-role-only, RLS-protected audit ledger recording the origin,
+  target, start, expiry, end and end reason. Starting a new session supersedes
+  an unfinished session from the same administrator.
+- Existing login, profile, user-edit, activation, deletion and client portal
+  functions were preserved.
+
 ## Backlog sequencing
 
 - Defer CXW-17, AI-Powered Analysis, until the end of the current CultureXe
@@ -299,3 +323,26 @@ Resume point:
 - Split the Analytics page into Response Analytics and Engagement Analytics
   tabs so email/access funnel reporting does not clutter the established
   response analysis workflow.
+
+## Account sessions and impersonation audit — 3 December 2026
+
+- Expanded the existing Settings page without removing multi-factor
+  authentication. Account holders can update their password, request the
+  established reset email, inspect active Supabase Auth sessions and revoke one
+  device or every session.
+- Session functions read and revoke only rows owned by the signed-in user. The
+  current session is identified from the authenticated JWT session ID and is
+  cleared locally immediately when the user logs it out.
+- Added a read-only, super-admin-only impersonation audit under Settings. It
+  records the administrator, target user, start and end times, lifecycle outcome,
+  device and IP from the existing protected impersonation ledger.
+- Applied migrations `20261203120000_superadmin_impersonation.sql` and
+  `20261203130000_account_session_management.sql`. Both validator suites passed
+  in full with `issue_count = 0`, confirming service-role-only ledger access,
+  RLS, one active impersonation per administrator, authenticated-only session
+  operations, owner-scoped revocation, fixed search paths and the super-admin
+  audit guard.
+- Settings now orders account security first, MFA second and device sessions
+  third for staff. Client accounts receive the same password and session
+  controls from their profile menu, without exposing MFA or the super-admin
+  impersonation audit.

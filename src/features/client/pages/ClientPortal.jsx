@@ -18,6 +18,7 @@ import {
 } from '../../../components/ui/select'
 import { getEffectiveSurveyStatus } from '../../survey/utils/surveyStatus'
 import ProfilePage from '../../profile/pages/ProfilePage'
+import SettingsPage from '../../profile/pages/SettingsPage'
 import ClientSidebar from '../components/ClientSidebar'
 import ClientHomePage from './ClientHomePage'
 import ClientActiveSurveysPage from './ClientActiveSurveysPage'
@@ -546,7 +547,7 @@ export default function ClientPortal() {
         }}
       >
         <ClientSidebar
-          screen={screen === 'profile' ? 'profile' : screen === 'active-surveys' ? 'active-surveys' : screen === 'historical-results' ? 'historical-results' : screen === 'news-updates' ? 'news-updates' : screen === 'my-issues' ? 'my-issues' : 'home'}
+          screen={screen === 'profile' ? 'profile' : screen === 'settings' ? 'settings' : screen === 'active-surveys' ? 'active-surveys' : screen === 'historical-results' ? 'historical-results' : screen === 'news-updates' ? 'news-updates' : screen === 'my-issues' ? 'my-issues' : 'home'}
           onScreenChange={(nextScreen) => setScreen(nextScreen)}
           unreadNewsCount={isReadOnlyPreview ? 0 : unreadNewsCount}
         />
@@ -555,7 +556,7 @@ export default function ClientPortal() {
             <div className="flex min-w-0 items-center gap-3">
               <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
               <div className="shrink-0 text-lg font-extrabold text-[#0D1F3C]">
-                {screen === 'profile' ? 'My Profile' : screen === 'active-surveys' ? 'Active Surveys' : screen === 'historical-results' ? 'Historical Results' : screen === 'news-updates' ? 'News & Updates' : screen === 'my-issues' ? 'My Issues' : screen === 'survey' ? 'Survey' : screen === 'complete' ? 'Survey complete' : 'Home'}
+                {screen === 'profile' ? 'My Profile' : screen === 'settings' ? 'Settings' : screen === 'active-surveys' ? 'Active Surveys' : screen === 'historical-results' ? 'Historical Results' : screen === 'news-updates' ? 'News & Updates' : screen === 'my-issues' ? 'My Issues' : screen === 'survey' ? 'Survey' : screen === 'complete' ? 'Survey complete' : 'Home'}
               </div>
               {isReadOnlyPreview && previewOrganisations.length > 0 && (
                 <div className="hidden min-w-0 border-l border-[#E8EFF5] pl-3 md:block md:w-[260px]">
@@ -696,6 +697,11 @@ export default function ClientPortal() {
             organisationName={profileOrganisationName}
             managerOptions={profileManagerOptions}
           />
+        )}
+
+        {/* ════════ SETTINGS ════════ */}
+        {screen === 'settings' && (
+          <SettingsPage showMfa={false} showImpersonationAudit={false} />
         )}
 
         {/* ════════ COMPLETE ════════ */}

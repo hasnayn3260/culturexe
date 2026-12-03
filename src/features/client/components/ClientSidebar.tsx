@@ -3,7 +3,7 @@ import ConsultantSidebar, {
 } from '@/features/navigation/components/ConsultantSidebar'
 import CultureXeMark from '@/features/navigation/components/CultureXeMark'
 
-export type ClientScreen = 'home' | 'active-surveys' | 'historical-results' | 'news-updates' | 'my-issues' | 'profile'
+export type ClientScreen = 'home' | 'active-surveys' | 'historical-results' | 'news-updates' | 'my-issues' | 'profile' | 'settings'
 
 type ClientSidebarProps = {
   screen: ClientScreen
@@ -23,7 +23,8 @@ export default function ClientSidebar({ screen, onScreenChange, unreadNewsCount 
           nextScreen === 'historical-results' ||
           nextScreen === 'news-updates' ||
           nextScreen === 'my-issues' ||
-          nextScreen === 'profile'
+          nextScreen === 'profile' ||
+          nextScreen === 'settings'
         ) onScreenChange(nextScreen)
       }}
       logo={<span className="fluid-breathe"><CultureXeMark size={38} id="client-sidebar-logo" /></span>}

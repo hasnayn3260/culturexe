@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Edit3, MessageSquareText, Plus, Trash2 } from 'lucide-react'
 
-import { useToast } from '@/components/Toast'
+import { useToast } from '@/components/toastContext'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'

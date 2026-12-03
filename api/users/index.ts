@@ -391,6 +391,7 @@ function managedUser(
     providers,
     providerType: providers[0] || null,
     authCreatedAt: user.created_at || null,
+    emailConfirmedAt: user.email_confirmed_at || null,
     profileCreatedAt: profile?.created_at || null,
     lastSignInAt: user.last_sign_in_at || null,
   }

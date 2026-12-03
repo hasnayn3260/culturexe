@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Bug, FileText, Upload, X } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
 
-import { useToast } from '@/components/Toast'
+import { useToast } from '@/components/toastContext'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'

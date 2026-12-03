@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Building2, CalendarDays, Edit3, Megaphone, Plus, Trash2 } from 'lucide-react'
 
-import { useToast } from '@/components/Toast'
+import { useToast } from '@/components/toastContext'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {

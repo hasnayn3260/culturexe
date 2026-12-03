@@ -20,6 +20,7 @@ import UserActionDialog, {
 } from '../components/UserActionDialog'
 import UserFormDialog from '../components/UserFormDialog'
 import UserImportDialog from '../components/UserImportDialog'
+import ImpersonateUserDialog from '../components/ImpersonateUserDialog'
 import UsersTable from '../components/UsersTable'
 import UsersToolbar from '../components/UsersToolbar'
 import { useUsers } from '../hooks/useUsers'
@@ -154,6 +155,8 @@ export default function UsersPage() {
   const [actionUser, setActionUser] = useState<ManagedUser | null>(null)
   const [action, setAction] = useState<UserConfirmationAction>('deactivate')
   const [importOpen, setImportOpen] = useState(false)
+  const [impersonationUser, setImpersonationUser] = useState<ManagedUser | null>(null)
+  const [impersonationPending, setImpersonationPending] = useState(false)
   const [importSummary, setImportSummary] =
     useState<BulkUserImportResponse | null>(null)
 
@@ -375,6 +378,10 @@ export default function UsersPage() {
         onActivate={(user) => openActionDialog(user, 'activate')}
         onDeactivate={(user) => openActionDialog(user, 'deactivate')}
         onDelete={(user) => openActionDialog(user, 'delete')}
+        onImpersonate={(user) => {
+          setImpersonationUser(user)
+          setImpersonationPending(false)
+        }}
         pendingUserId={pendingMutation?.userId}
       />
 
@@ -404,6 +411,16 @@ export default function UsersPage() {
         organisations={organisationState.organisations}
         submitting={importPending}
         onImport={submitImport}
+      />
+
+      <ImpersonateUserDialog
+        open={Boolean(impersonationUser)}
+        user={impersonationUser}
+        pending={impersonationPending}
+        onPendingChange={setImpersonationPending}
+        onOpenChange={(open) => {
+          if (!open) setImpersonationUser(null)
+        }}
       />
     </section>
   )
