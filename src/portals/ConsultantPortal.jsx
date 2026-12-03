@@ -885,6 +885,9 @@ export default function ConsultantPortal() {
   )
   const currentManagedSurveys = managedSurveys.filter(item => !item.archivedAt)
   const analyticsManagedSurveys = managedSurveys.filter(item => !item.analyticsExcluded)
+  const dashboardManagedSurveys = analyticsManagedSurveys.filter(item => (
+    surveyScope === ALL_SURVEYS || item.id === surveyScope
+  ))
 
   // Every response must belong to a respondent in the organisation-scoped survey.
   // Keeping that comparison here prevents a mismatched response row from
@@ -1006,28 +1009,34 @@ export default function ConsultantPortal() {
   const hasResponded   = (r) => respondedIds.has(r.id)
   const totalResponded = respondedIds.size
   const totalPending   = respondents.filter(r => !hasResponded(r)).length
-  const completionPct  = totalInvited > 0
-    ? Math.round((totalResponded / totalInvited) * 100)
-    : 0
 
   // Portfolio totals deliberately use every survey in scope. The detailed
   // engagement cards below still describe the currently selected legacy survey
   // and are preserved as separate metrics.
-  const portfolioAssessmentCount = analyticsManagedSurveys.length
-  const portfolioInvitedCount = analyticsManagedSurveys.reduce(
+  const portfolioAssessmentCount = dashboardManagedSurveys.length
+  const portfolioOrganisationCount = new Set(
+    dashboardManagedSurveys.map(item => item.organisationId),
+  ).size
+  const portfolioInvitedCount = dashboardManagedSurveys.reduce(
     (total, item) => total + item.respondentCount,
     0,
   )
-  const portfolioCompletedCount = analyticsManagedSurveys.reduce(
+  const portfolioStartedCount = dashboardManagedSurveys.reduce(
+    (total, item) => total + item.startedCount,
+    0,
+  )
+  const portfolioCompletedCount = dashboardManagedSurveys.reduce(
     (total, item) => total + item.completedCount,
     0,
   )
   const portfolioCompletionRate = portfolioInvitedCount > 0
     ? Math.round((portfolioCompletedCount / portfolioInvitedCount) * 100)
     : 0
-  const portfolioActiveCount = analyticsManagedSurveys.filter(
+  const portfolioActiveCount = dashboardManagedSurveys.filter(
     (item) => item.effectiveStatus === 'live',
   ).length
+  const portfolioPendingCount = Math.max(0, portfolioInvitedCount - portfolioCompletedCount)
+  const hasSpecificSurveyScope = surveyScope !== ALL_SURVEYS && Boolean(survey)
 
   // ── Registration & engagement funnel (client-requested metrics) ──────────
   // "Registered" = a plain count of the profiles table. Nothing else — no role
@@ -1035,7 +1044,14 @@ export default function ConsultantPortal() {
   const scopedUsers = organisationScope === ALL_ORGANISATIONS
     ? users
     : users.filter(user => user.org_id === organisationScope)
-  const totalRegistered   = scopedUsers.length
+  const selectedSurveyEmails = new Set(
+    respondents
+      .map(respondent => respondent.email?.trim().toLowerCase())
+      .filter(Boolean),
+  )
+  const totalRegistered = surveyScope === ALL_SURVEYS
+    ? scopedUsers.length
+    : scopedUsers.filter(user => selectedSurveyEmails.has(user.email?.trim().toLowerCase())).length
   // "Completed" = respondents who fully submitted the survey.
   const totalCompleted    = totalResponded
   // "Started, not completed" = opened the survey link but never submitted.
@@ -1334,6 +1350,7 @@ export default function ConsultantPortal() {
 
     return {
       id: respondent.id,
+      surveyId: respondent.survey_id,
       firstName,
       surname: surnameParts.join(' '),
       email: respondent.email || '',
@@ -1380,15 +1397,53 @@ export default function ConsultantPortal() {
   const surveyContext = surveyScope === ALL_SURVEYS
     ? 'All surveys'
     : selectedManagedSurvey?.title || survey?.title || 'No survey selected'
+  const dashboardBreakdownMode = organisationScope === ALL_ORGANISATIONS && surveyScope === ALL_SURVEYS
+    ? 'organisation'
+    : 'survey'
+  const dashboardPortfolioRows = dashboardBreakdownMode === 'organisation'
+    ? [...dashboardManagedSurveys.reduce((groups, item) => {
+        const existing = groups.get(item.organisationId) || {
+          id: item.organisationId,
+          label: item.organisation.name,
+          assessmentCount: 0,
+          assignedCount: 0,
+          startedCount: 0,
+          completedCount: 0,
+          liveCount: 0,
+        }
+        existing.assessmentCount += 1
+        existing.assignedCount += item.respondentCount
+        existing.startedCount += item.startedCount
+        existing.completedCount += item.completedCount
+        if (item.effectiveStatus === 'live') existing.liveCount += 1
+        groups.set(item.organisationId, existing)
+        return groups
+      }, new Map()).values()]
+      .map(row => ({
+        ...row,
+        completionRate: row.assignedCount > 0
+          ? Math.round((row.completedCount / row.assignedCount) * 100)
+          : 0,
+      }))
+      .sort((left, right) => left.label.localeCompare(right.label))
+    : dashboardManagedSurveys
+      .map(item => ({
+        id: item.id,
+        organisationId: item.organisationId,
+        label: item.title,
+        organisation: item.organisation.name,
+        assessmentCount: 1,
+        assignedCount: item.respondentCount,
+        startedCount: item.startedCount,
+        completedCount: item.completedCount,
+        completionRate: item.completionRate,
+        liveCount: item.effectiveStatus === 'live' ? 1 : 0,
+        status: item.effectiveStatus,
+      }))
+      .sort((left, right) => left.label.localeCompare(right.label))
   const dashboardExportFilename = `${organisationContext}-${surveyContext}-dashboard`
     .replace(/[^a-z0-9]+/gi, '-')
     .replace(/^-|-$/g, '')
-
-  function exportedOrganisationName(row) {
-    const matchingProfile = scopedUsers.find(user => user.email === row.email)
-    const organisationId = matchingProfile?.org_id || survey?.org_id
-    return organisations.find(({ id }) => id === organisationId)?.name || organisationContext
-  }
 
   function exportedStatus(status) {
     if (status === 'completed') return 'Completed'
@@ -1420,8 +1475,8 @@ export default function ConsultantPortal() {
   // Users export deliberately uses the same ordered rows shown in the table.
   function buildDashboardRows() {
     return sortedSurveyUserRows.map(row => ({
-      Organisation:     exportedOrganisationName(row),
-      Survey:           surveyContext,
+      Organisation:     exportSurveyOrganisation(row.surveyId),
+      Survey:           exportSurveyName(row.surveyId),
       'First Name':     row.firstName,
       Surname:          row.surname,
       Email:            row.source === 'open_link' ? '' : row.email,
@@ -1449,15 +1504,21 @@ export default function ConsultantPortal() {
     return [
       { Metric: 'Organisation', Value: organisationContext },
       { Metric: 'Survey', Value: surveyContext },
-      { Metric: 'Registered', Value: totalRegistered },
-      { Metric: 'Completed survey', Value: totalCompleted },
-      { Metric: 'Started — not done', Value: totalInProgress },
+      { Metric: 'Organisations', Value: portfolioOrganisationCount },
+      { Metric: 'Assessments', Value: portfolioAssessmentCount },
+      { Metric: 'Registered accounts', Value: totalRegistered },
+      { Metric: 'Assigned participants', Value: portfolioInvitedCount },
+      { Metric: 'Started assessments', Value: portfolioStartedCount },
+      { Metric: 'Completed assessments', Value: portfolioCompletedCount },
+      { Metric: 'Pending assessments', Value: portfolioPendingCount },
       { Metric: 'Incomplete accesses', Value: totalIncompleteAccesses },
       { Metric: 'Repeat accesses', Value: totalRepeatAccesses },
-      { Metric: 'Participation', Value: `${completionPct}%` },
-      { Metric: 'Questions', Value: questions.length },
-      { Metric: 'Likert average', Value: overallMetrics ? `${overallMetrics.average.toFixed(2)} / 5` : '' },
-      { Metric: 'Overall score', Value: overallScore != null ? `${overallScore}%` : '' },
+      { Metric: 'Portfolio completion', Value: `${portfolioCompletionRate}%` },
+      ...(hasSpecificSurveyScope ? [
+        { Metric: 'Questions', Value: questions.length },
+        { Metric: 'Likert average', Value: overallMetrics ? `${overallMetrics.average.toFixed(2)} / 5` : '' },
+        { Metric: 'Overall score', Value: overallScore != null ? `${overallScore}%` : '' },
+      ] : []),
     ]
   }
 
@@ -1483,9 +1544,24 @@ export default function ConsultantPortal() {
     }))
   }
 
+  function buildDashboardPortfolioRows() {
+    return dashboardPortfolioRows.map(row => ({
+      Scope: dashboardBreakdownMode === 'organisation' ? 'Organisation' : 'Survey',
+      Name: row.label,
+      Organisation: row.organisation || row.label,
+      Assessments: row.assessmentCount,
+      Assigned: row.assignedCount,
+      Started: row.startedCount,
+      Completed: row.completedCount,
+      'Completion Rate': `${row.completionRate}%`,
+      Live: row.liveCount,
+    }))
+  }
+
   function calculatedDashboardSheets() {
     return [
       { name: 'Dashboard Summary', rows: buildDashboardSummaryRows() },
+      { name: 'Portfolio Breakdown', rows: buildDashboardPortfolioRows() },
       { name: 'Response Timing', rows: buildDashboardTimingRows() },
       { name: 'Dimension Scores', rows: buildDashboardDimensionRows() },
     ]
@@ -2699,11 +2775,9 @@ export default function ConsultantPortal() {
                 <div className="page-hero">
                   <div className="hero-title">Welcome back, {displayName}</div>
                   <div className="hero-sub">
-                    {organisationScope === ALL_ORGANISATIONS
-                      ? `${portfolioAssessmentCount} organisation survey${portfolioAssessmentCount !== 1 ? 's' : ''} included`
-                      : survey
-                        ? `${survey.title} · ${isLive ? 'Survey is live' : isClosed ? 'Survey closed' : isScheduled ? 'Survey scheduled' : 'Draft — not yet live'}`
-                        : 'No survey found for this organisation.'}
+                    {portfolioAssessmentCount > 0
+                      ? `${organisationContext} · ${surveyContext} · ${portfolioAssessmentCount} assessment${portfolioAssessmentCount !== 1 ? 's' : ''} in scope`
+                      : 'No assessments found for the selected scope.'}
                   </div>
                   <div className="hero-fluid-pos fluid-spin"><CultureXeMark size={88} id="dash-hero" /></div>
                 </div>
@@ -2721,9 +2795,9 @@ export default function ConsultantPortal() {
                   {[
                     { label: 'Build Survey', desc: 'Edit questions', action: () => setScreen('survey'), disabled: false },
                     { label: 'Add Users', desc: 'Invite participants', action: () => setScreen('survey'), disabled: false },
-                    { label: 'Send Reminders', desc: 'Nudge incomplete users', action: handleSendReminders, disabled: !isLive || totalPending === 0 },
-                    { label: isLive ? 'Stop Survey' : isDraft ? 'Launch Survey' : isScheduled ? 'Return to Draft' : 'Reopen Survey', desc: isLive ? 'Close immediately' : isDraft ? 'Make live' : isScheduled ? 'Edit schedule' : 'Reopen as draft', action: isLive ? handleStop : isDraft ? handleLaunch : handleReopen, disabled: !survey },
-                    { label: 'View Analytics', desc: 'Question analysis', action: () => setScreen('analytics'), disabled: responses.length === 0 },
+                    { label: 'Send Reminders', desc: hasSpecificSurveyScope ? 'Nudge incomplete users' : 'Select one survey first', action: handleSendReminders, disabled: !hasSpecificSurveyScope || !isLive || totalPending === 0 },
+                    { label: isLive ? 'Stop Survey' : isDraft ? 'Launch Survey' : isScheduled ? 'Return to Draft' : 'Reopen Survey', desc: hasSpecificSurveyScope ? (isLive ? 'Close immediately' : isDraft ? 'Make live' : isScheduled ? 'Edit schedule' : 'Reopen as draft') : 'Select one survey first', action: isLive ? handleStop : isDraft ? handleLaunch : handleReopen, disabled: !hasSpecificSurveyScope },
+                    { label: 'View Analytics', desc: 'Open detailed analysis', action: () => changeScreen('analytics'), disabled: responses.length === 0 },
                   ].map(item => (
                     <button
                       key={item.label}
@@ -2743,17 +2817,27 @@ export default function ConsultantPortal() {
               </div>
 
               <div className="card mb-24">
-                <div className="section-title mb-2">Assessment portfolio</div>
+                <div className="flex-between mb-2">
+                  <div className="section-title">Assessment portfolio</div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => changeScreen('analytics')}
+                  >
+                    Detailed analytics →
+                  </button>
+                </div>
                 <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 16 }}>
-                  Totals across every assessment in the selected organisation scope.
+                  Executive totals for {organisationContext.toLowerCase()} and {surveyContext.toLowerCase()} · {portfolioActiveCount} currently live.
                 </div>
                 <div className="grid-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))' }}>
                   {[
-                    { label: 'Total Assessments', value: portfolioAssessmentCount, color: '#1A6BAA' },
-                    { label: 'Invited Participants', value: portfolioInvitedCount, color: '#526A88' },
-                    { label: 'Completed Assessments', value: portfolioCompletedCount, color: '#0A8A7E' },
+                    { label: 'Organisations', value: portfolioOrganisationCount, color: '#1A6BAA' },
+                    { label: 'Assessments', value: portfolioAssessmentCount, color: '#526A88' },
+                    { label: 'Assigned', value: portfolioInvitedCount, color: '#6B7F99' },
+                    { label: 'Started', value: portfolioStartedCount, color: '#B58A36' },
+                    { label: 'Completed', value: portfolioCompletedCount, color: '#0A8A7E' },
                     { label: 'Completion Rate', value: `${portfolioCompletionRate}%`, color: '#7A6030' },
-                    { label: 'Active Assessments', value: portfolioActiveCount, color: '#1BBFB0' },
                   ].map(item => (
                     <div className="stat-card" key={item.label} aria-busy={managedSurveysLoading}>
                       <div className="stat-accent" style={{ background: item.color }} />
@@ -2761,10 +2845,80 @@ export default function ConsultantPortal() {
                       <div className="stat-value" style={{ color: item.color }}>
                         {managedSurveysLoading ? '—' : item.value}
                       </div>
-                      <div className="stat-sub">All surveys in scope</div>
+                      <div className="stat-sub">Current selected scope</div>
                     </div>
                   ))}
                 </div>
+              </div>
+
+              <div className="card mb-24 overflow-hidden p-0!">
+                <div className="flex-between border-b border-[#DFE6EE] px-5 py-4">
+                  <div>
+                    <div className="section-title">
+                      {dashboardBreakdownMode === 'organisation' ? 'Portfolio by organisation' : 'Survey portfolio'}
+                    </div>
+                    <div className="mt-1 text-xs text-[#8A9BB0]">
+                      Compare participation at a glance, then open the detailed analytics for the same scope.
+                    </div>
+                  </div>
+                  <span className="text-xs font-semibold text-[#6F819B]">
+                    {dashboardPortfolioRows.length} row{dashboardPortfolioRows.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+                {dashboardPortfolioRows.length === 0 ? (
+                  <div className="px-5 py-8 text-center text-sm text-[#8A9BB0]">
+                    No assessments are available for the selected scope.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[760px] border-collapse text-left">
+                      <thead className="bg-[#F4F7FA] text-[11px] uppercase tracking-[0.12em] text-[#8193AA]">
+                        <tr>
+                          <th className="px-5 py-3 font-semibold">{dashboardBreakdownMode === 'organisation' ? 'Organisation' : 'Survey'}</th>
+                          {dashboardBreakdownMode === 'organisation' && <th className="px-4 py-3 text-right font-semibold">Assessments</th>}
+                          <th className="px-4 py-3 text-right font-semibold">Assigned</th>
+                          <th className="px-4 py-3 text-right font-semibold">Started</th>
+                          <th className="px-4 py-3 text-right font-semibold">Completed</th>
+                          <th className="px-4 py-3 text-right font-semibold">Completion</th>
+                          <th className="px-5 py-3 text-right font-semibold">Drill down</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {dashboardPortfolioRows.map(row => (
+                          <tr key={row.id} className="border-t border-[#E3EAF1] text-sm text-[#304A69]">
+                            <td className="px-5 py-4">
+                              <div className="font-semibold text-[#0D1F3C]">{row.label}</div>
+                              {row.organisation && <div className="mt-0.5 text-xs text-[#8A9BB0]">{row.organisation}</div>}
+                            </td>
+                            {dashboardBreakdownMode === 'organisation' && <td className="px-4 py-4 text-right font-semibold">{row.assessmentCount}</td>}
+                            <td className="px-4 py-4 text-right">{row.assignedCount}</td>
+                            <td className="px-4 py-4 text-right">{row.startedCount}</td>
+                            <td className="px-4 py-4 text-right">{row.completedCount}</td>
+                            <td className="px-4 py-4 text-right font-semibold text-[#0A8A7E]">{row.completionRate}%</td>
+                            <td className="px-5 py-4 text-right">
+                              <button
+                                type="button"
+                                className="text-xs font-semibold text-[#0A8A7E] hover:underline"
+                                onClick={() => {
+                                  if (dashboardBreakdownMode === 'organisation') {
+                                    setOrganisationScope(row.id)
+                                    setSurveyScope(ALL_SURVEYS)
+                                  } else {
+                                    setOrganisationScope(row.organisationId)
+                                    setSurveyScope(row.id)
+                                  }
+                                  changeScreen('analytics')
+                                }}
+                              >
+                                View analytics →
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
 
               <div className="grid-4 mb-28" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
@@ -2784,17 +2938,18 @@ export default function ConsultantPortal() {
                 ))}
               </div>
 
-              {totalInvited > 0 && (
+              {portfolioInvitedCount > 0 && (
                 <div className="card mb-24">
                   <div className="flex-between mb-16">
-                    <div className="section-title">Overall Participation</div>
-                    <span style={{ fontWeight: 700, fontSize: 20, color: completionPct >= 70 ? '#0A8A7E' : completionPct >= 40 ? '#7A6030' : '#9A3825' }}>{completionPct}%</span>
+                    <div className="section-title">Portfolio participation</div>
+                    <span style={{ fontWeight: 700, fontSize: 20, color: portfolioCompletionRate >= 70 ? '#0A8A7E' : portfolioCompletionRate >= 40 ? '#7A6030' : '#9A3825' }}>{portfolioCompletionRate}%</span>
                   </div>
-                  <PercentageBar value={completionPct} height={12} fillClassName={completionPct >= 70 ? 'bar-teal' : completionPct >= 40 ? 'bar-gold' : 'bar-coral'} label="Overall survey participation" />
+                  <PercentageBar value={portfolioCompletionRate} height={12} fillClassName={portfolioCompletionRate >= 70 ? 'bar-teal' : portfolioCompletionRate >= 40 ? 'bar-gold' : 'bar-coral'} label="Portfolio survey participation" />
                 </div>
               )}
 
-              <div className="dashboard-analytics-grid mb-24">
+              {hasSpecificSurveyScope ? (
+                <div className="dashboard-analytics-grid mb-24">
                   <div className="card dashboard-response-timing">
                     <div className="section-title mb-16">Response Timing</div>
                     {totalResponded === 0 ? (
@@ -2874,7 +3029,25 @@ export default function ConsultantPortal() {
                     ))}
                   </div>
                 )}
-              </div>
+                </div>
+              ) : (
+                <div className="card mb-24 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <div className="section-title">Detailed response analysis</div>
+                    <div className="mt-1 text-sm text-[#8A9BB0]">
+                      Department, dimension, question and response-timing analysis remains in Analytics so results from different surveys are not blended into one score.
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="border-[#B8DCD8] text-[#087A70] hover:bg-[#EAF8F6]"
+                    onClick={() => changeScreen('analytics')}
+                  >
+                    Open Analytics
+                  </Button>
+                </div>
+              )}
 
                 </>
               )}

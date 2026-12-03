@@ -208,6 +208,29 @@ Resume point:
 - Added focused tests for statistics and the generated workbook structure,
   numeric formats, filters and frozen headers.
 
+## CXW-27 aggregate dashboard — 3 December 2026
+
+- Made the consultant Dashboard the executive portfolio view while preserving
+  the existing Overview and Users tabs, quick actions, exports and the separate
+  detailed Analytics page.
+- Dashboard totals now respect both global selectors: all organisations/all
+  surveys, one organisation/all surveys, or one specific survey.
+- Added aggregate organisation, assessment, assignment, start, completion and
+  completion-rate cards plus an organisation or survey portfolio breakdown.
+- Each breakdown row drills into Analytics with the matching organisation and
+  survey scope already selected. The existing Analytics tabs and filters were
+  not redesigned or removed.
+- Department, response-timing and dimension detail remains available on the
+  Dashboard when one survey is explicitly selected. At multi-survey scope, the
+  Dashboard links to Analytics instead of blending different surveys and
+  assessment types into one misleading score.
+- Reminder and lifecycle actions now require one explicit survey selection, so
+  an aggregate Dashboard action cannot accidentally mutate the first survey in
+  a multi-survey result set.
+- Dashboard Excel exports now include the same portfolio breakdown and preserve
+  each user's actual organisation and survey rather than labelling all rows with
+  the aggregate scope name.
+
 ## CXW-22 issue reporting — 30 November 2026
 
 - Added authenticated page-issue reporting from a persistent top-bar button

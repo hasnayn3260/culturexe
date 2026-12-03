@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **177 frontend source files**, **23 server TypeScript files**, **31 database migrations**, and **25 SQL validators**.
+The repository currently contains **181 frontend source files**, **23 server TypeScript files**, **31 database migrations**, and **25 SQL validators**.
 
 ## Technology Stack
 
@@ -113,7 +113,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 
 | Feature | Files | Pages | Components | Hooks | Services |
 | --- | --- | --- | --- | --- | --- |
-| `analytics` | 10 | 0 | 5 | 1 | 0 |
+| `analytics` | 14 | 0 | 5 | 1 | 0 |
 | `bug-reporting` | 11 | 2 | 2 | 2 | 1 |
 | `client` | 12 | 5 | 3 | 4 | 0 |
 | `mfa` | 3 | 0 | 2 | 0 | 1 |
@@ -376,7 +376,7 @@ Only environment-variable names are documented. Values and secrets are never rea
 
 ## Tests and Database Validators
 
-The repository contains **33 detected automated test or validator files**.
+The repository contains **35 detected automated test or validator files**.
 
 ### Application tests
 
@@ -384,6 +384,8 @@ The repository contains **33 detected automated test or validator files**.
 - `api/surveys/filePolicy.test.ts`
 - `api/surveys/invitationPolicy.test.ts`
 - `api/surveys/reminderPolicy.test.ts`
+- `src/features/analytics/exports/analysedWorkbook.test.ts`
+- `src/features/analytics/exports/analysisStatistics.test.ts`
 - `src/features/analytics/utils/likertScore.test.ts`
 - `src/features/analytics/utils/submissionQuality.test.ts`
 - `src/features/bug-reporting/utils/automaticIncident.test.ts`
@@ -423,7 +425,7 @@ The repository contains **33 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 177 |
+| Frontend source files | 181 |
 | Feature modules | 11 |
 | Server TypeScript files | 23 |
 | Supabase migrations | 31 |
