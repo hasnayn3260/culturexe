@@ -449,6 +449,7 @@ function CSVImportModal({ onImport, onClose }) {
   const [csvText, setCsvText]   = useState('')
   const [preview, setPreview]   = useState(null)
   const [errors, setErrors]     = useState([])
+  const [importing, setImporting] = useState(false)
   const fileRef = useRef(null)
 
   function handleParse() {
@@ -470,6 +471,16 @@ function CSVImportModal({ onImport, onClose }) {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a'); a.href = url; a.download = 'survey_questions_template.csv'; a.click()
     URL.revokeObjectURL(url)
+  }
+
+  async function handleImport() {
+    if (!preview?.length || importing) return
+    setImporting(true)
+    try {
+      await onImport(preview)
+    } finally {
+      setImporting(false)
+    }
   }
 
   return (
@@ -556,13 +567,15 @@ function CSVImportModal({ onImport, onClose }) {
         )}
 
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button className="btn btn-outline" onClick={onClose}>Cancel</button>
+          <button className="btn btn-outline" onClick={onClose} disabled={importing}>Cancel</button>
           {!preview && (
             <button className="btn btn-outline" onClick={handleParse} disabled={!csvText.trim()}>Parse →</button>
           )}
           {preview && preview.length > 0 && (
-            <button className="btn btn-teal" onClick={() => onImport(preview)}>
-              Import {preview.length} Question{preview.length !== 1 ? 's' : ''} →
+            <button className="btn btn-teal" onClick={handleImport} disabled={importing}>
+              {importing
+                ? 'Importing…'
+                : `Import ${preview.length} Question${preview.length !== 1 ? 's' : ''} →`}
             </button>
           )}
         </div>
@@ -609,6 +622,22 @@ function SurveyFileLink({ value, index }) {
   )
 }
 
+function QuestionAnalyticsHeader({ q }) {
+  const info = typeInfo(q.question_type)
+
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+        <span style={{ fontSize: 14 }}>{info.icon}</span>
+        <span className="badge badge-slate" style={{ fontSize: 10.5 }}>{info.label}</span>
+        {q.dimension && <span className="badge badge-teal" style={{ fontSize: 10.5 }}>{q.dimension}</span>}
+      </div>
+      <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--navy)', lineHeight: 1.5 }}>Q{q.order_num + 1}. {q.text}</div>
+      {q.hint && <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 2 }}>{q.hint}</div>}
+    </div>
+  )
+}
+
 function QuestionAnalyticsCard({ q, responses }) {
   const rawAnswers = responses.map(r => r.answers?.[q.id]).filter(v => v != null)
   const type = q.question_type
@@ -622,25 +651,10 @@ function QuestionAnalyticsCard({ q, responses }) {
 
   const cardStyle = { marginBottom: 16, padding: '20px 24px', background: 'var(--white)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }
 
-  function Header() {
-    const info = typeInfo(type)
-    return (
-      <div style={{ marginBottom: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-          <span style={{ fontSize: 14 }}>{info.icon}</span>
-          <span className="badge badge-slate" style={{ fontSize: 10.5 }}>{info.label}</span>
-          {q.dimension && <span className="badge badge-teal" style={{ fontSize: 10.5 }}>{q.dimension}</span>}
-        </div>
-        <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--navy)', lineHeight: 1.5 }}>Q{q.order_num + 1}. {q.text}</div>
-        {q.hint && <div style={{ fontSize: 12, color: 'var(--text3)', marginTop: 2 }}>{q.hint}</div>}
-      </div>
-    )
-  }
-
   if (rawAnswers.length === 0) {
     return (
       <div style={cardStyle}>
-        <Header />
+        <QuestionAnalyticsHeader q={q} />
         <div style={{ fontSize: 13, color: 'var(--text3)', fontStyle: 'italic' }}>No responses yet.</div>
       </div>
     )
@@ -650,7 +664,7 @@ function QuestionAnalyticsCard({ q, responses }) {
   if (['SHORT_TEXT', 'LONG_TEXT', 'text'].includes(type)) {
     return (
       <div style={cardStyle}>
-        <Header />
+        <QuestionAnalyticsHeader q={q} />
         <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {rawAnswers.map((t, i) => (
             <div key={i} style={{ background: 'var(--bg)', borderRadius: 8, padding: '10px 14px', fontSize: 13.5, color: 'var(--text)', lineHeight: 1.6 }}>"{t}"</div>
@@ -666,7 +680,7 @@ function QuestionAnalyticsCard({ q, responses }) {
     const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1])
     return (
       <div style={cardStyle}>
-        <Header />
+        <QuestionAnalyticsHeader q={q} />
         <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
           {sorted.map(([val, count]) => (
             <div key={val} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', background: 'var(--bg)', borderRadius: 7, fontSize: 13 }}>
@@ -683,7 +697,7 @@ function QuestionAnalyticsCard({ q, responses }) {
   if (type === 'FILE') {
     return (
       <div style={cardStyle}>
-        <Header />
+        <QuestionAnalyticsHeader q={q} />
         <div style={{ maxHeight: 200, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
           {rawAnswers.map((file, i) => (
             <SurveyFileLink key={`${surveyFileName(file)}-${i}`} value={file} index={i} />
@@ -699,7 +713,7 @@ function QuestionAnalyticsCard({ q, responses }) {
     const maxCount = Math.max(...choices.map(c => rawAnswers.filter(a => a === c).length), 1)
     return (
       <div style={cardStyle}>
-        <Header />
+        <QuestionAnalyticsHeader q={q} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {choices.map(c => {
             const count = rawAnswers.filter(a => a === c).length
@@ -726,7 +740,7 @@ function QuestionAnalyticsCard({ q, responses }) {
     const maxCount = Math.max(...choices.map(c => rawAnswers.filter(a => Array.isArray(a) && a.includes(c)).length), 1)
     return (
       <div style={cardStyle}>
-        <Header />
+        <QuestionAnalyticsHeader q={q} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {choices.map(c => {
             const count = rawAnswers.filter(a => Array.isArray(a) && a.includes(c)).length
@@ -758,7 +772,7 @@ function QuestionAnalyticsCard({ q, responses }) {
     const barColors = ['#E8563A', '#C9B882', '#8A9BB0', '#3A8FC4', '#1BBFB0']
     return (
       <div style={cardStyle}>
-        <Header />
+        <QuestionAnalyticsHeader q={q} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginBottom: 16 }}>
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: 36, fontWeight: 800, color: '#1BBFB0', lineHeight: 1 }}>{avg?.toFixed(1) ?? '—'}</div>
@@ -795,7 +809,7 @@ function QuestionAnalyticsCard({ q, responses }) {
     const { rows = [], cols = [] } = q.options || {}
     return (
       <div style={cardStyle}>
-        <Header />
+        <QuestionAnalyticsHeader q={q} />
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
             <thead>
@@ -843,7 +857,7 @@ function QuestionAnalyticsCard({ q, responses }) {
   const barColors = ['#E8563A', '#C9B882', '#8A9BB0', '#3A8FC4', '#1BBFB0']
   return (
     <div style={cardStyle}>
-      <Header />
+      <QuestionAnalyticsHeader q={q} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
         <div style={{ flex: 1 }}><ScoreBar score={score} height={8} label={`Normalised score for ${q.text}`} /></div>
         <span style={{ fontWeight: 800, fontSize: 18, color: scoreColor(score), minWidth: 48, textAlign: 'right' }}>{score != null ? `${score}%` : '—'}</span>
@@ -873,20 +887,25 @@ export default function ConsultantPortal() {
   const [surveyScope, setSurveyScope] = useState(ALL_SURVEYS)
   const { users, organisations, loading: usersLoading } = useAdminData()
   const {
-    survey, surveys, questions, respondents: rawRespondents, responses: rawResponses, loading, refetch,
-    updateSurvey, addQuestion, updateQuestion, deleteQuestion, deleteAllQuestions, moveQuestion,
-    addRespondents, removeRespondent, sendReminders,
-  } = useSurvey(organisationScope, surveyScope)
-  const {
     surveys: managedSurveys,
     loading: managedSurveysLoading,
   } = useSurveys(
     organisationScope === ALL_ORGANISATIONS ? null : organisationScope,
   )
   const currentManagedSurveys = managedSurveys.filter(item => !item.archivedAt)
+  const effectiveSurveyScope = (
+    surveyScope === ALL_SURVEYS ||
+    managedSurveysLoading ||
+    currentManagedSurveys.some(({ id }) => id === surveyScope)
+  ) ? surveyScope : ALL_SURVEYS
+  const {
+    survey, surveys, questions, respondents: rawRespondents, responses: rawResponses, loading,
+    updateSurvey, addQuestion, updateQuestion, deleteQuestion, deleteAllQuestions, moveQuestion,
+    addRespondents, removeRespondent, sendReminders,
+  } = useSurvey(organisationScope, effectiveSurveyScope)
   const analyticsManagedSurveys = managedSurveys.filter(item => !item.analyticsExcluded)
   const dashboardManagedSurveys = analyticsManagedSurveys.filter(item => (
-    surveyScope === ALL_SURVEYS || item.id === surveyScope
+    effectiveSurveyScope === ALL_SURVEYS || item.id === effectiveSurveyScope
   ))
 
   // Every response must belong to a respondent in the organisation-scoped survey.
@@ -905,8 +924,11 @@ export default function ConsultantPortal() {
   const isSuperAdmin = role === 'superadmin' || role === 'super_admin'
 
   function changeScreen(nextScreen) {
-    setScreen(nextScreen)
-    if (nextScreen !== 'survey') {
+    const permittedScreen = nextScreen === 'survey-templates' && !isSuperAdmin
+      ? 'dashboard'
+      : nextScreen
+    setScreen(permittedScreen)
+    if (permittedScreen !== 'survey') {
       const url = new URL(window.location.href)
       url.searchParams.delete('surveyId')
       url.searchParams.delete('surveyTab')
@@ -925,22 +947,6 @@ export default function ConsultantPortal() {
     setOrganisationScope(ALL_ORGANISATIONS)
   }, [organisationScope, organisations, setOrganisationScope, usersLoading])
 
-  useEffect(() => {
-    if (
-      surveyScope === ALL_SURVEYS ||
-      managedSurveysLoading ||
-      currentManagedSurveys.some(({ id }) => id === surveyScope)
-    ) return
-
-    setSurveyScope(ALL_SURVEYS)
-  }, [currentManagedSurveys, managedSurveysLoading, surveyScope])
-
-  useEffect(() => {
-    if (screen === 'survey-templates' && !isSuperAdmin) {
-      setScreen('dashboard')
-    }
-  }, [isSuperAdmin, screen])
-
   // Export targets (for PDF capture)
   const dashboardRef = useRef(null)
   const analyticsRef = useRef(null)
@@ -955,7 +961,6 @@ export default function ConsultantPortal() {
 
   // CSV import
   const [showCSV, setShowCSV]         = useState(false)
-  const [csvImporting, setCsvImporting] = useState(false)
 
   // Invite
   const [inviteRows, setInviteRows]   = useState([{ email: '', name: '', department: '', job_title: '' }])
@@ -970,22 +975,34 @@ export default function ConsultantPortal() {
   const [analysisGroupValue, setAnalysisGroupValue] = useState('')
   const [analyticsTab, setAnalyticsTab] = useState('responses')
 
+  function handleOrganisationScopeChange(nextOrganisationScope) {
+    setOrganisationScope(nextOrganisationScope)
+    setSurveyScope(ALL_SURVEYS)
+    setAnalysisGroupField('')
+    setAnalysisGroupValue('')
+  }
+
+  function handleSurveyScopeChange(nextSurveyScope) {
+    setSurveyScope(nextSurveyScope)
+    setAnalysisGroupField('')
+    setAnalysisGroupValue('')
+  }
+
 
   useEffect(() => {
-    if (survey) {
+    if (!survey) return undefined
+
+    const syncSurveyForm = window.setTimeout(() => {
       setSurveyForm({
         title:       survey.title || '',
         description: survey.description || '',
         live_start:  survey.live_start ? survey.live_start.slice(0, 16) : '',
         live_end:    survey.live_end   ? survey.live_end.slice(0, 16)   : '',
       })
-    }
-  }, [survey])
+    }, 0)
 
-  useEffect(() => {
-    setAnalysisGroupField('')
-    setAnalysisGroupValue('')
-  }, [organisationScope, survey?.id])
+    return () => window.clearTimeout(syncSurveyForm)
+  }, [survey])
 
   // The stored status can remain `live` after the scheduled closing time. Use
   // the dates as the authority so the UI never presents an expired survey as
@@ -996,7 +1013,6 @@ export default function ConsultantPortal() {
   const isDraft      = surveyStatus === 'draft'
   const isScheduled  = surveyStatus === 'scheduled'
 
-  const totalInvited   = respondents.length
   // Single source of truth for "completed" = every submitted response (one row
   // per respondent in survey_responses). This includes responses submitted
   // against an earlier version of the survey: those participants are real and
@@ -1036,7 +1052,7 @@ export default function ConsultantPortal() {
     (item) => item.effectiveStatus === 'live',
   ).length
   const portfolioPendingCount = Math.max(0, portfolioInvitedCount - portfolioCompletedCount)
-  const hasSpecificSurveyScope = surveyScope !== ALL_SURVEYS && Boolean(survey)
+  const hasSpecificSurveyScope = effectiveSurveyScope !== ALL_SURVEYS && Boolean(survey)
 
   // ── Registration & engagement funnel (client-requested metrics) ──────────
   // "Registered" = a plain count of the profiles table. Nothing else — no role
@@ -1049,7 +1065,7 @@ export default function ConsultantPortal() {
       .map(respondent => respondent.email?.trim().toLowerCase())
       .filter(Boolean),
   )
-  const totalRegistered = surveyScope === ALL_SURVEYS
+  const totalRegistered = effectiveSurveyScope === ALL_SURVEYS
     ? scopedUsers.length
     : scopedUsers.filter(user => selectedSurveyEmails.has(user.email?.trim().toLowerCase())).length
   // "Completed" = respondents who fully submitted the survey.
@@ -1058,21 +1074,14 @@ export default function ConsultantPortal() {
   const totalInProgress   = respondents.filter(r =>
     !hasResponded(r) && (r.started_at || r.draft_saved_at),
   ).length
-  const totalUniqueAccesses = respondents.filter(r => (r.access_count || 0) > 0).length
   const totalRepeatAccesses = respondents.reduce(
     (total, respondent) => total + Math.max(0, (respondent.access_count || 0) - 1),
-    0,
-  )
-  const totalSurveyAccesses = respondents.reduce(
-    (total, respondent) => total + (respondent.access_count || 0),
     0,
   )
   const totalIncompleteAccesses = respondents.reduce(
     (total, respondent) => total + (hasResponded(respondent) ? 0 : (respondent.access_count || 0)),
     0,
   )
-  const totalCompletedAccesses = totalSurveyAccesses - totalIncompleteAccesses
-
   // Drafts are intentionally excluded from completion counts. Once the survey
   // closes, however, they become reportable partial responses for authorised
   // consultant analytics and exports.
@@ -1377,7 +1386,7 @@ export default function ConsultantPortal() {
 
   const sortedSurveyUserRows = sortSurveyUsers(surveyUserRows, surveyUserSort)
   const selectedOrganisation = organisations.find(({ id }) => id === organisationScope)
-  const selectedManagedSurvey = currentManagedSurveys.find(({ id }) => id === surveyScope)
+  const selectedManagedSurvey = currentManagedSurveys.find(({ id }) => id === effectiveSurveyScope)
   const profileOrganisation = organisations.find(({ id }) => id === profile?.org_id)
   const profileManagerOptions = users
     .filter(user =>
@@ -1394,10 +1403,10 @@ export default function ConsultantPortal() {
   const organisationContext = organisationScope === ALL_ORGANISATIONS
     ? 'All organisations'
     : selectedOrganisation?.name || 'Selected organisation'
-  const surveyContext = surveyScope === ALL_SURVEYS
+  const surveyContext = effectiveSurveyScope === ALL_SURVEYS
     ? 'All surveys'
     : selectedManagedSurvey?.title || survey?.title || 'No survey selected'
-  const dashboardBreakdownMode = organisationScope === ALL_ORGANISATIONS && surveyScope === ALL_SURVEYS
+  const dashboardBreakdownMode = organisationScope === ALL_ORGANISATIONS && effectiveSurveyScope === ALL_SURVEYS
     ? 'organisation'
     : 'survey'
   const dashboardPortfolioRows = dashboardBreakdownMode === 'organisation'
@@ -2038,7 +2047,7 @@ export default function ConsultantPortal() {
   async function buildAnalysedEngagementRows() {
     const { data, error } = await supabase.rpc('list_survey_engagement_funnel', {
       p_organisation_id: organisationScope === ALL_ORGANISATIONS ? null : organisationScope,
-      p_survey_id: surveyScope === ALL_SURVEYS ? null : surveyScope,
+      p_survey_id: effectiveSurveyScope === ALL_SURVEYS ? null : effectiveSurveyScope,
     })
     if (error) throw error
     const row = Array.isArray(data) ? data[0] || {} : {}
@@ -2585,14 +2594,12 @@ export default function ConsultantPortal() {
   }
 
   async function handleCSVImport(parsedQuestions) {
-    setCsvImporting(true)
     try {
       for (const q of parsedQuestions) {
         await addQuestion(q)
       }
       setShowCSV(false)
     } catch (e) { showErrorToast(e) }
-    finally { setCsvImporting(false) }
   }
 
   function updateInviteRow(idx, field, value) {
@@ -2681,7 +2688,7 @@ export default function ConsultantPortal() {
         />
 
         {/* ── MAIN ────────────────────────────── */}
-        <SidebarInset className="consultant-main bg-[var(--bg)]">
+        <SidebarInset className="consultant-main bg-(--bg)">
         <div className="consultant-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
@@ -2695,9 +2702,9 @@ export default function ConsultantPortal() {
             <select
               id="global-organisation-scope"
               value={organisationScope}
-              onChange={event => setOrganisationScope(event.target.value)}
+              onChange={event => handleOrganisationScopeChange(event.target.value)}
               disabled={usersLoading}
-              className="h-10 max-w-[280px] rounded-[10px] border border-[#CBD7E5] bg-white px-3 text-sm font-semibold text-[#0D1F3C] outline-none transition focus:border-[#1BBFB0] focus:ring-3 focus:ring-[#1BBFB0]/20 disabled:cursor-wait disabled:text-[#8A9BB0]"
+              className="h-10 max-w-70 rounded-[10px] border border-[#CBD7E5] bg-white px-3 text-sm font-semibold text-[#0D1F3C] outline-none transition focus:border-[#1BBFB0] focus:ring-3 focus:ring-[#1BBFB0]/20 disabled:cursor-wait disabled:text-[#8A9BB0]"
             >
               <option value={ALL_ORGANISATIONS}>All organisations</option>
               {organisations.map(organisation => (
@@ -2711,10 +2718,10 @@ export default function ConsultantPortal() {
             </label>
             <select
               id="global-survey-scope"
-              value={surveyScope}
-              onChange={event => setSurveyScope(event.target.value)}
+              value={effectiveSurveyScope}
+              onChange={event => handleSurveyScopeChange(event.target.value)}
               disabled={managedSurveysLoading}
-              className="h-10 max-w-[280px] rounded-[10px] border border-[#CBD7E5] bg-white px-3 text-sm font-semibold text-[#0D1F3C] outline-none transition focus:border-[#1BBFB0] focus:ring-3 focus:ring-[#1BBFB0]/20 disabled:cursor-wait disabled:text-[#8A9BB0]"
+              className="h-10 max-w-70 rounded-[10px] border border-[#CBD7E5] bg-white px-3 text-sm font-semibold text-[#0D1F3C] outline-none transition focus:border-[#1BBFB0] focus:ring-3 focus:ring-[#1BBFB0]/20 disabled:cursor-wait disabled:text-[#8A9BB0]"
             >
               <option value={ALL_SURVEYS}>All surveys</option>
               {currentManagedSurveys.map(item => (
@@ -2725,7 +2732,7 @@ export default function ConsultantPortal() {
                 </option>
               ))}
             </select>
-            {surveyScope !== ALL_SURVEYS && organisationScope !== ALL_ORGANISATIONS && !['survey', 'survey-templates'].includes(screen) && survey && (
+            {effectiveSurveyScope !== ALL_SURVEYS && organisationScope !== ALL_ORGANISATIONS && !['survey', 'survey-templates'].includes(screen) && survey && (
               <span className={`badge ${isLive ? 'badge-teal' : isClosed ? 'badge-slate' : 'badge-gold'}`}>
                 {isLive ? '● Live' : isClosed ? '✓ Closed' : isScheduled ? '◷ Scheduled' : '◷ Draft'}
               </span>
@@ -2742,7 +2749,7 @@ export default function ConsultantPortal() {
           </div>
         </div>
 
-        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'issues' || screen === 'survey' || screen === 'survey-templates' || screen === 'analytics' || screen === 'dashboard' ? '!p-0' : ''}`}>
+        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'issues' || screen === 'survey' || screen === 'survey-templates' || screen === 'analytics' || screen === 'dashboard' ? 'p-0!' : ''}`}>
 
           {/* ════════ DASHBOARD ════════ */}
           {screen === 'dashboard' && (
@@ -2871,7 +2878,7 @@ export default function ConsultantPortal() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[760px] border-collapse text-left">
+                    <table className="w-full min-w-190 border-collapse text-left">
                       <thead className="bg-[#F4F7FA] text-[11px] uppercase tracking-[0.12em] text-[#8193AA]">
                         <tr>
                           <th className="px-5 py-3 font-semibold">{dashboardBreakdownMode === 'organisation' ? 'Organisation' : 'Survey'}</th>
@@ -2901,11 +2908,10 @@ export default function ConsultantPortal() {
                                 className="text-xs font-semibold text-[#0A8A7E] hover:underline"
                                 onClick={() => {
                                   if (dashboardBreakdownMode === 'organisation') {
-                                    setOrganisationScope(row.id)
-                                    setSurveyScope(ALL_SURVEYS)
+                                    handleOrganisationScopeChange(row.id)
                                   } else {
-                                    setOrganisationScope(row.organisationId)
-                                    setSurveyScope(row.id)
+                                    handleOrganisationScopeChange(row.organisationId)
+                                    handleSurveyScopeChange(row.id)
                                   }
                                   changeScreen('analytics')
                                 }}
@@ -3086,9 +3092,9 @@ export default function ConsultantPortal() {
           {/* ════════ SURVEY TEMPLATES ════════ */}
           {screen === 'survey-templates' && isSuperAdmin && <SurveyTemplatesPage />}
 
-          {/* Legacy single-survey screen retained temporarily for the dashboard
-              and analytics extraction cleanup, but it is no longer rendered. */}
-          {false && screen === 'survey' && (
+          {/* Legacy single-survey screen remains available under its internal
+              route while the dashboard and analytics extraction is completed. */}
+          {screen === 'legacy-survey' && (
             <div>
               <div className="page-hero">
                 <div className="hero-title">Survey Builder</div>
@@ -3397,13 +3403,13 @@ export default function ConsultantPortal() {
               {analyticsTab === 'engagement' && (
                 <SurveyEngagementSummary
                   organisationId={organisationScope === ALL_ORGANISATIONS ? null : organisationScope}
-                  surveyId={surveyScope === ALL_SURVEYS ? null : surveyScope}
+                  surveyId={effectiveSurveyScope === ALL_SURVEYS ? null : effectiveSurveyScope}
                   scopeLabel={`${organisationContext} · ${surveyContext}`}
                 />
               )}
 
               {analyticsTab === 'themes' && (
-                surveyScope === ALL_SURVEYS ? (
+                effectiveSurveyScope === ALL_SURVEYS ? (
                   <Card className="w-full items-stretch border-[#DCE5EF] p-8 text-center">
                     <div className="text-lg font-extrabold text-[#0D1F3C]">Select a survey to manage client themes</div>
                     <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#647A96]">
@@ -3412,7 +3418,7 @@ export default function ConsultantPortal() {
                   </Card>
                 ) : (
                   <ResultThemeManager
-                    surveyId={surveyScope}
+                    surveyId={effectiveSurveyScope}
                     surveyTitle={selectedManagedSurvey?.title || survey?.title || null}
                   />
                 )
@@ -3470,7 +3476,7 @@ export default function ConsultantPortal() {
                       ].map(s => (
                         <div key={s.label} className="flex min-h-28 flex-col items-center justify-center bg-[#102C50]/95 px-4 py-5 text-center">
                           <div className="text-3xl font-extrabold leading-none" style={{ color: s.highlight ? scoreColor(analyticsOverallScore) : '#1BC7B7' }}>{s.value}</div>
-                          <div className="mt-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-white/50">{s.label}</div>
+                          <div className="mt-3 text-[11px] font-semibold uppercase tracking-widest text-white/50">{s.label}</div>
                         </div>
                       ))}
                     </div>
