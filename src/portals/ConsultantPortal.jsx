@@ -6,6 +6,7 @@ import {
 } from '../context/OrganisationScopeContext'
 import { useAdminData } from '../hooks/useAdminData'
 import { useSurvey } from '../hooks/useSurvey'
+import supabase from '../lib/supabaseClient'
 import { useSurveys } from '../features/survey/hooks/useSurveys'
 import { QUESTION_TYPES, CHOICE_TYPES, typeInfo, parseQuestionsCSV, CSV_TEMPLATE } from '../data/surveyTypes'
 import { getEffectiveSurveyStatus } from '../features/survey/utils/surveyStatus'
@@ -33,6 +34,11 @@ import AnalysisScopeFilter from '../features/analytics/components/AnalysisScopeF
 import SubmissionQualitySummary from '../features/analytics/components/SubmissionQualitySummary'
 import SurveyEngagementSummary from '../features/analytics/components/SurveyEngagementSummary'
 import { calculateLikertMetrics } from '../features/analytics/utils/likertScore'
+import {
+  calculateDescriptiveStatistics,
+  calculateLikertDistribution,
+} from '../features/analytics/exports/analysisStatistics'
+import { createAnalysedWorkbook } from '../features/analytics/exports/analysedWorkbook'
 import {
   calculateSubmissionQuality,
   submissionQualityLabel,
@@ -78,6 +84,7 @@ const ANALYSIS_GROUP_FIELDS = [
 ]
 
 const ALL_SURVEYS = 'all'
+const MINIMUM_ANALYSIS_GROUP_SIZE = 5
 
 // ── Export helpers (CSV / Excel / PDF) ─────────────────────
 
@@ -1497,6 +1504,21 @@ export default function ConsultantPortal() {
 
   const analyticsExportResponses = analyticsScopeResponses
   const analyticsExportRespondents = analyticsScopeRespondents
+  const exportSurveyById = new Map(surveys.map(item => [item.id, item]))
+  const exportOrganisationById = new Map(organisations.map(item => [item.id, item]))
+
+  function exportSurveyName(surveyId) {
+    return exportSurveyById.get(surveyId)?.title || surveyContext
+  }
+
+  function exportSurveyAssessmentType(surveyId) {
+    return exportSurveyById.get(surveyId)?.assessment_type || 'other'
+  }
+
+  function exportSurveyOrganisation(surveyId) {
+    const matchingSurvey = exportSurveyById.get(surveyId)
+    return exportOrganisationById.get(matchingSurvey?.org_id)?.name || organisationContext
+  }
 
   // Raw analytics export = one row per submitted response plus, after closure,
   // one row per saved partial response. Each question remains its own column.
@@ -1506,10 +1528,10 @@ export default function ConsultantPortal() {
       const matchingProfile = profileForRespondent(r)
       const quality = analyticsQualityByRespondent.get(resp.respondent_id)
       const row = {
-        'Organisation ID': survey?.org_id || '',
-        Organisation:      organisationContext,
-        'Survey ID':       survey?.id || '',
-        Survey:            surveyContext,
+        'Organisation ID': exportSurveyById.get(resp.survey_id)?.org_id || '',
+        Organisation:      exportSurveyOrganisation(resp.survey_id),
+        'Survey ID':       resp.survey_id || '',
+        Survey:            exportSurveyName(resp.survey_id),
         'Response ID':     resp.id || '',
         'Respondent ID':   resp.respondent_id || '',
         'Response Status': resp._isPartial ? 'Incomplete' : 'Submitted',
@@ -1736,6 +1758,362 @@ export default function ConsultantPortal() {
       }))
   }
 
+  function responsesForSurvey(surveyId) {
+    return analyticsExportResponses.filter(response => response.survey_id === surveyId)
+  }
+
+  function respondentsForSurvey(surveyId) {
+    return analyticsExportRespondents.filter(respondent => respondent.survey_id === surveyId)
+  }
+
+  function answersForQuestion(question) {
+    return responsesForSurvey(question.survey_id)
+      .map(response => response.answers?.[question.id])
+      .filter(value => value != null && value !== '')
+  }
+
+  function buildAnalysedQuestionRows() {
+    return questions.map(question => {
+      const answers = answersForQuestion(question)
+      const type = question.question_type
+      const isLikert = ['LIKERT', 'likert'].includes(type)
+      const isNumeric = isLikert || type === 'RATING_SCALE'
+      const statistics = isNumeric
+        ? calculateDescriptiveStatistics(answers)
+        : calculateDescriptiveStatistics([])
+      const distribution = isLikert
+        ? calculateLikertDistribution(answers)
+        : null
+      const assigned = respondentsForSurvey(question.survey_id).length
+      const choiceCounts = {}
+
+      if (CHOICE_TYPES.includes(type)) {
+        answers.forEach(answer => {
+          const values = Array.isArray(answer) ? answer : [answer]
+          values.forEach(value => {
+            const label = cellToString(value)
+            choiceCounts[label] = (choiceCounts[label] || 0) + 1
+          })
+        })
+      }
+
+      const ratingMinimum = Number(question.options?.min ?? 1)
+      const ratingMaximum = Number(question.options?.max ?? 10)
+      const normalisedScore = statistics.mean == null
+        ? null
+        : isLikert
+          ? (statistics.mean - 1) / 4
+          : type === 'RATING_SCALE' && ratingMaximum > ratingMinimum
+            ? (statistics.mean - ratingMinimum) / (ratingMaximum - ratingMinimum)
+            : null
+      const mostSelected = Object.entries(choiceCounts)
+        .sort((left, right) => right[1] - left[1])
+        .map(([option, count]) => `${option}: ${count}`)
+        .join('; ')
+
+      return {
+        Organisation: exportSurveyOrganisation(question.survey_id),
+        Survey: exportSurveyName(question.survey_id),
+        'Assessment Type': exportSurveyAssessmentType(question.survey_id),
+        Question: `Q${question.order_num + 1}`,
+        'Question Text': question.text,
+        Dimension: question.dimension || '',
+        Type: typeInfo(type).label,
+        Assigned: assigned,
+        Answers: answers.length,
+        'Unanswered / Not Assigned': Math.max(0, assigned - answers.length),
+        Minimum: statistics.minimum,
+        Maximum: statistics.maximum,
+        Mean: statistics.mean,
+        Median: statistics.median,
+        'Standard Deviation': statistics.standardDeviation,
+        Variance: statistics.variance,
+        Score: normalisedScore,
+        Unfavourable: distribution?.unfavourablePercentage ?? null,
+        Neutral: distribution?.neutralPercentage ?? null,
+        Favourable: distribution?.favourablePercentage ?? null,
+        'Count 1': distribution?.counts[0] ?? null,
+        'Count 2': distribution?.counts[1] ?? null,
+        'Count 3': distribution?.counts[2] ?? null,
+        'Count 4': distribution?.counts[3] ?? null,
+        'Count 5': distribution?.counts[4] ?? null,
+        'Choice Distribution / Notes': mostSelected || `${answers.length} answered`,
+      }
+    })
+  }
+
+  function buildAnalysedDimensionRows() {
+    return surveys.flatMap(surveyItem => {
+      const surveyQuestions = questions.filter(question => (
+        question.survey_id === surveyItem.id &&
+        ['LIKERT', 'likert'].includes(question.question_type) &&
+        question.dimension
+      ))
+      const dimensions = [...new Set(surveyQuestions.map(question => question.dimension))]
+
+      return dimensions.map(dimension => {
+        const dimensionQuestions = surveyQuestions.filter(question => question.dimension === dimension)
+        const answers = dimensionQuestions.flatMap(answersForQuestion)
+        const statistics = calculateDescriptiveStatistics(answers)
+        const distribution = calculateLikertDistribution(answers)
+
+        return {
+          Organisation: exportSurveyOrganisation(surveyItem.id),
+          Survey: surveyItem.title,
+          'Assessment Type': surveyItem.assessment_type || 'other',
+          Dimension: dimension,
+          Questions: dimensionQuestions.length,
+          Answers: statistics.count,
+          Mean: statistics.mean,
+          Median: statistics.median,
+          'Standard Deviation': statistics.standardDeviation,
+          Score: statistics.mean == null ? null : (statistics.mean - 1) / 4,
+          Unfavourable: distribution.unfavourablePercentage,
+          Neutral: distribution.neutralPercentage,
+          Favourable: distribution.favourablePercentage,
+        }
+      })
+    })
+  }
+
+  function buildAnalysedDemographicRows() {
+    return surveys.flatMap(surveyItem => {
+      const surveyRespondents = respondentsForSurvey(surveyItem.id)
+      const surveyResponses = responsesForSurvey(surveyItem.id)
+      const submittedRespondentIds = new Set(
+        surveyResponses.filter(response => !response._isPartial).map(response => response.respondent_id),
+      )
+      const surveyLikertQuestions = questions.filter(question => (
+        question.survey_id === surveyItem.id &&
+        ['LIKERT', 'likert'].includes(question.question_type)
+      ))
+
+      return ANALYSIS_GROUP_FIELDS.flatMap(field => {
+        const groups = [...new Set(
+          surveyRespondents
+            .map(respondent => resolveAnalysisGroup(respondent, field.key))
+            .filter(Boolean),
+        )].sort((left, right) => left.localeCompare(right))
+
+        return groups.map(group => {
+          const groupRespondents = surveyRespondents.filter(
+            respondent => resolveAnalysisGroup(respondent, field.key) === group,
+          )
+          const groupRespondentIds = new Set(groupRespondents.map(respondent => respondent.id))
+          const groupResponses = surveyResponses.filter(response => (
+            groupRespondentIds.has(response.respondent_id)
+          ))
+          const submitted = groupRespondents.filter(respondent => (
+            submittedRespondentIds.has(respondent.id)
+          )).length
+          const answers = groupResponses.flatMap(response => (
+            surveyLikertQuestions
+              .map(question => response.answers?.[question.id])
+              .filter(value => value != null && value !== '')
+          ))
+          const statistics = calculateDescriptiveStatistics(answers)
+          const suppressed = groupRespondents.length < MINIMUM_ANALYSIS_GROUP_SIZE
+
+          return {
+            Organisation: exportSurveyOrganisation(surveyItem.id),
+            Survey: surveyItem.title,
+            'Assessment Type': surveyItem.assessment_type || 'other',
+            'Grouping Parameter': field.label,
+            Group: group,
+            Assigned: groupRespondents.length,
+            Submitted: submitted,
+            Participation: groupRespondents.length > 0
+              ? submitted / groupRespondents.length
+              : null,
+            Mean: suppressed ? null : statistics.mean,
+            Score: suppressed || statistics.mean == null
+              ? null
+              : (statistics.mean - 1) / 4,
+            'Privacy Status': suppressed
+              ? `Suppressed: fewer than ${MINIMUM_ANALYSIS_GROUP_SIZE} assigned users`
+              : 'Reportable',
+          }
+        })
+      })
+    })
+  }
+
+  function buildAnalysedQualityRows() {
+    const total = analyticsSubmissionQuality.submittedCount
+    const percentage = value => total > 0 ? value / total : null
+
+    return [
+      ['High quality', analyticsSubmissionQuality.distribution.strong, 'Submission quality classification'],
+      ['Moderate quality', analyticsSubmissionQuality.distribution.mixed, 'Submission quality classification'],
+      ['Review suggested', analyticsSubmissionQuality.distribution.review, 'Submission quality classification'],
+      ['Insufficient data', analyticsSubmissionQuality.distribution.insufficient, 'Submission quality classification'],
+      ['Potentially rushed', analyticsSubmissionQuality.potentiallyRushedCount, 'Timing signal'],
+      ['Minimal qualitative feedback', analyticsSubmissionQuality.minimalFeedbackCount, 'Open-response signal'],
+    ].map(([signal, count, category]) => ({
+      Organisation: organisationContext,
+      Survey: surveyContext,
+      Category: category,
+      Signal: signal,
+      Submissions: count,
+      Percentage: percentage(count),
+    }))
+  }
+
+  async function buildAnalysedEngagementRows() {
+    const { data, error } = await supabase.rpc('list_survey_engagement_funnel', {
+      p_organisation_id: organisationScope === ALL_ORGANISATIONS ? null : organisationScope,
+      p_survey_id: surveyScope === ALL_SURVEYS ? null : surveyScope,
+    })
+    if (error) throw error
+    const row = Array.isArray(data) ? data[0] || {} : {}
+    const assigned = Number(row.assigned_count || 0)
+    const metrics = [
+      ['Assigned', row.assigned_count],
+      ['Email sent', row.email_sent_count],
+      ['Delivered', row.delivered_count],
+      ['Tracked open', row.opened_count],
+      ['Link clicked', row.clicked_count],
+      ['Survey accessed', row.accessed_count],
+      ['Started', row.started_count],
+      ['Completed', row.completed_count],
+      ['Started or accessed, not completed', row.abandoned_count],
+      ['Repeat access', row.repeat_access_count],
+      ['Bounced', row.bounced_count],
+      ['Spam complaints', row.spam_complaint_count],
+    ]
+
+    return metrics.map(([stage, rawCount]) => {
+      const count = Number(rawCount || 0)
+      return {
+        Organisation: organisationContext,
+        Survey: surveyContext,
+        Stage: stage,
+        Count: count,
+        'Percentage of Assigned': assigned > 0 ? count / assigned : null,
+      }
+    })
+  }
+
+  async function buildPublishedThemeRows() {
+    const surveyIds = surveys.map(item => item.id)
+    if (surveyIds.length === 0) return []
+    const { data, error } = await supabase
+      .from('survey_result_themes')
+      .select('survey_id,theme,summary,sort_order')
+      .in('survey_id', surveyIds)
+      .eq('published', true)
+      .order('sort_order')
+      .order('theme')
+    if (error) throw error
+
+    return (data || []).map(theme => ({
+      Organisation: exportSurveyOrganisation(theme.survey_id),
+      Survey: exportSurveyName(theme.survey_id),
+      'Assessment Type': exportSurveyAssessmentType(theme.survey_id),
+      Theme: theme.theme,
+      'Published Summary': theme.summary,
+    }))
+  }
+
+  function buildMethodologyRows() {
+    return [
+      { Topic: 'Export scope', Method: `${organisationContext}; ${surveyContext}; ${analysisScopeLabel}` },
+      { Topic: 'Likert score', Method: 'Normalised to 0–100% using (mean − 1) ÷ 4 for 1–5 questions.' },
+      { Topic: 'Favourable', Method: 'Responses of 4 or 5.' },
+      { Topic: 'Neutral', Method: 'Responses of 3.' },
+      { Topic: 'Unfavourable', Method: 'Responses of 1 or 2.' },
+      { Topic: 'Variance', Method: 'Population variance across numeric answers in the selected reporting scope.' },
+      { Topic: 'Demographic privacy', Method: `Scores are suppressed where fewer than ${MINIMUM_ANALYSIS_GROUP_SIZE} users were assigned to a group.` },
+      { Topic: 'Open responses', Method: 'The analysed workbook contains aggregate word, sentence and coverage signals only. Raw comments are excluded.' },
+      { Topic: 'Assessment separation', Method: 'Culture, pulse, 360° and other assessment types remain labelled and are not presented as one culture score.' },
+      { Topic: 'Archived surveys', Method: 'Surveys archived with analytics exclusion enabled are omitted by the reporting data source.' },
+      { Topic: 'Email tracking note', Method: 'Email opens can be affected by image blocking and privacy proxies. Link clicks and in-app access are stronger signals.' },
+    ]
+  }
+
+  async function exportAnalysedAnalyticsWorkbook(filename, { includeRaw = false } = {}) {
+    const [engagementRows, themeRows] = await Promise.all([
+      buildAnalysedEngagementRows(),
+      buildPublishedThemeRows(),
+    ])
+    const generatedAt = new Date()
+    const workbook = await createAnalysedWorkbook({
+      title: 'CultureXe Analysed Survey Results',
+      organisation: organisationContext,
+      survey: surveyContext,
+      scope: analysisScopeLabel,
+      generatedAt,
+      summary: buildAnalyticsSummaryRows().map(row => ({
+        Metric: row.Metric,
+        Value: row.Value,
+        Notes: row.Metric === 'Calculated Likert score'
+          ? 'Normalised 1–5 Likert result.'
+          : '',
+      })),
+      sheets: [
+        {
+          name: 'Question Analysis',
+          description: 'Per-question descriptive statistics and response distributions. No raw comments are included.',
+          rows: buildAnalysedQuestionRows(),
+          percentageColumns: ['Score', 'Unfavourable', 'Neutral', 'Favourable'],
+          decimalColumns: ['Mean', 'Median', 'Standard Deviation', 'Variance'],
+          integerColumns: ['Assigned', 'Answers', 'Unanswered / Not Assigned', 'Count 1', 'Count 2', 'Count 3', 'Count 4', 'Count 5'],
+          dataBarColumns: ['Score', 'Favourable'],
+        },
+        {
+          name: 'Dimension Analysis',
+          description: 'Dimension-level results kept separate by organisation, survey and assessment type.',
+          rows: buildAnalysedDimensionRows(),
+          percentageColumns: ['Score', 'Unfavourable', 'Neutral', 'Favourable'],
+          decimalColumns: ['Mean', 'Median', 'Standard Deviation'],
+          integerColumns: ['Questions', 'Answers'],
+          dataBarColumns: ['Score', 'Favourable'],
+        },
+        {
+          name: 'Demographic Analysis',
+          description: `Participation and scores by profile group. Groups below ${MINIMUM_ANALYSIS_GROUP_SIZE} assigned users are suppressed.`,
+          rows: buildAnalysedDemographicRows(),
+          percentageColumns: ['Participation', 'Score'],
+          decimalColumns: ['Mean'],
+          integerColumns: ['Assigned', 'Submitted'],
+          dataBarColumns: ['Participation', 'Score'],
+        },
+        {
+          name: 'Participation Engagement',
+          description: 'Postmark email activity combined with survey access and completion events.',
+          rows: engagementRows,
+          percentageColumns: ['Percentage of Assigned'],
+          integerColumns: ['Count'],
+          dataBarColumns: ['Percentage of Assigned'],
+        },
+        {
+          name: 'Response Quality',
+          description: 'Aggregate quality and engagement indicators. Respondent identities are intentionally excluded.',
+          rows: buildAnalysedQualityRows(),
+          percentageColumns: ['Percentage'],
+          integerColumns: ['Submissions'],
+          dataBarColumns: ['Percentage'],
+        },
+        {
+          name: 'Published Themes',
+          description: 'Staff-curated themes approved for publication. Raw comments and respondent identities are excluded.',
+          rows: themeRows,
+        },
+        {
+          name: 'Methodology',
+          description: 'Definitions, scoring rules, privacy controls and interpretation notes for this export.',
+          rows: buildMethodologyRows(),
+        },
+        ...(includeRaw ? [{
+          name: 'Raw Responses',
+          description: 'Respondent-level data included only in the complete report export.',
+          rows: buildAnalyticsRows(),
+        }] : []),
+      ],
+    })
+    downloadBlob(filename, workbook, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  }
+
   function calculatedAnalyticsSheets() {
     return [
       { name: 'Summary', rows: buildAnalyticsSummaryRows() },
@@ -1751,10 +2129,7 @@ export default function ConsultantPortal() {
   }
 
   async function exportAnalyticsWorkbook(filename) {
-    await downloadWorkbook([
-      ...calculatedAnalyticsSheets(),
-      { name: 'Raw Responses', rows: buildAnalyticsRows() },
-    ], filename)
+    await exportAnalysedAnalyticsWorkbook(filename, { includeRaw: true })
   }
 
   const NAVY = [26, 53, 96]
@@ -2034,6 +2409,12 @@ export default function ConsultantPortal() {
         if (!rows.length) return showErrorToast('There are no submitted responses to export.')
         downloadBlob(`${baseFilename}-raw-responses.csv`, '\ufeff' + rowsToCSV(rows), 'text/csv;charset=utf-8;')
       },
+    },
+    {
+      k: 'analysed-excel',
+      group: 'Analysed data',
+      label: 'Insight workbook (.xlsx)',
+      action: baseFilename => exportAnalysedAnalyticsWorkbook(`${baseFilename}-analysed.xlsx`),
     },
     {
       k: 'calculated-excel',

@@ -9,10 +9,11 @@
     "lint": "eslint .",
     "test:likert": "node --test --experimental-strip-types src/features/analytics/utils/likertScore.test.ts",
     "test:quality": "node --test --experimental-strip-types src/features/analytics/utils/submissionQuality.test.ts",
+    "test:analytics-export": "node --test --experimental-strip-types src/features/analytics/exports/analysisStatistics.test.ts src/features/analytics/exports/analysedWorkbook.test.ts",
     "test:survey-files": "node --test --experimental-strip-types api/surveys/filePolicy.test.ts",
     "test:reminders": "node --test --experimental-strip-types api/surveys/reminderPolicy.test.ts",
     "test:invitations": "node --test --experimental-strip-types api/surveys/invitationPolicy.test.ts",
-    "test:analytics": "npm run test:likert && npm run test:quality",
+    "test:analytics": "npm run test:likert && npm run test:quality && npm run test:analytics-export",
     "preview": "vite preview",
     "docs:architecture": "tsx scripts/architecture/generate.ts",
     "docs:architecture:check": "npm run docs:architecture && git diff --exit-code -- docs/application.md"

@@ -186,6 +186,28 @@ Resume point:
   closed survey history. Draft surveys are not exposed in the client list, and
   completed surveys remain reviewable without being presented as actionable.
 
+## Analysed Excel survey export — 3 December 2026
+
+- Added an **Analysed data → Insight workbook (.xlsx)** option to the existing
+  Analytics export menu without removing or replacing the Raw Data, Calculated
+  Analytics or Complete Report options.
+- The insight workbook provides Executive Summary, Question Analysis,
+  Dimension Analysis, Demographic Analysis, Participation & Engagement,
+  Response Quality, Published Themes and Methodology worksheets.
+- Complete Report Excel exports now use the same analysed workbook and append
+  the respondent-level Raw Responses worksheet. The analysed-only workbook does
+  not contain respondent identities or verbatim open responses.
+- Question and dimension sheets include native numeric values for counts,
+  averages, medians, population standard deviation, variance, normalised score,
+  favourable/neutral/unfavourable distributions and choice distributions.
+- Demographic analysis uses the selected survey scope and suppresses calculated
+  scores for groups with fewer than five assigned users. Culture, pulse, 360°
+  and other assessment types remain explicitly labelled and separate.
+- Organisation, survey and analysis filters are retained. Surveys archived with
+  analytics exclusion enabled remain outside the reporting source.
+- Added focused tests for statistics and the generated workbook structure,
+  numeric formats, filters and frozen headers.
+
 ## CXW-22 issue reporting — 30 November 2026
 
 - Added authenticated page-issue reporting from a persistent top-bar button
