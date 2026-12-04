@@ -316,6 +316,46 @@ export function sendBugStatusEmail(input: {
   })
 }
 
+export function sendFeatureRequestReceiptEmail(input: {
+  to: string
+  model: object
+  requestId: string
+  requestNumber: string
+}): Promise<string> {
+  return sendPostmarkTemplateEmail({
+    category: 'support',
+    to: input.to,
+    templateAlias: env('POSTMARK_FEATURE_RECEIPT_TEMPLATE_ALIAS') || 'feature-request-receipt',
+    model: input.model,
+    tag: 'feature-request-receipt',
+    metadata: {
+      email_type: 'feature-request-receipt',
+      request_id: input.requestId,
+      request_number: input.requestNumber,
+    },
+  })
+}
+
+export function sendFeatureRequestStatusEmail(input: {
+  to: string
+  model: object
+  requestId: string
+  requestNumber: string
+}): Promise<string> {
+  return sendPostmarkTemplateEmail({
+    category: 'support',
+    to: input.to,
+    templateAlias: env('POSTMARK_FEATURE_STATUS_TEMPLATE_ALIAS') || 'feature-request-status',
+    model: input.model,
+    tag: 'feature-request-status',
+    metadata: {
+      email_type: 'feature-request-status',
+      request_id: input.requestId,
+      request_number: input.requestNumber,
+    },
+  })
+}
+
 export function sendTemporaryAccessEmail({
   to,
   model,

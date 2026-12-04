@@ -27,6 +27,9 @@ import NewsManagementPage from '../features/news/pages/NewsManagementPage'
 import IssuesPage from '../features/bug-reporting/pages/IssuesPage'
 import MyIssuesPage from '../features/bug-reporting/pages/MyIssuesPage'
 import { openBugReport } from '../features/bug-reporting/events'
+import FeatureRequestsPage from '../features/feature-requests/pages/FeatureRequestsPage'
+import MyFeatureRequestsPage from '../features/feature-requests/pages/MyFeatureRequestsPage'
+import { openFeatureRequest } from '../features/feature-requests/events'
 import ResultThemeManager from '../features/client/components/ResultThemeManager'
 import PercentageBar from '../features/analytics/components/PercentageBar'
 import ScoreBar from '../features/analytics/components/ScoreBar'
@@ -48,7 +51,7 @@ import { Badge } from '../components/ui/badge'
 import { Card } from '../components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Button } from '../components/ui/button'
-import { BarChart3, Bug, LayoutDashboard, MailCheck, MessageSquareText, Users } from 'lucide-react'
+import { BarChart3, Bug, LayoutDashboard, Lightbulb, MailCheck, MessageSquareText, Users } from 'lucide-react'
 import { showErrorToast } from '../lib/errors/normaliseClientError'
 import './consultant.css'
 
@@ -2692,10 +2695,10 @@ export default function ConsultantPortal() {
         <div className="consultant-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
-            <div className="page-title">{{ dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', 'my-issues': 'My Issues', issues: 'Reported Issues', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
+            <div className="page-title">{{ dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', 'my-issues': 'My Issues', issues: 'Reported Issues', 'my-feature-requests': 'My Suggestions', 'feature-requests': 'Feature Suggestions', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
           </div>
           <div className="topbar-right">
-            {!['profile', 'settings'].includes(screen) && <>
+            {!['profile', 'settings', 'feature-requests', 'my-feature-requests'].includes(screen) && <>
             <label className="sr-only" htmlFor="global-organisation-scope">
               Filter dashboard and analytics by organisation
             </label>
@@ -2742,6 +2745,14 @@ export default function ConsultantPortal() {
               type="button"
               variant="outline"
               className="h-10 border-[#CBD7E5] bg-white font-semibold text-[#0D1F3C] shadow-none hover:bg-[#F7F9FC]"
+              onClick={event => openFeatureRequest(event.currentTarget)}
+            >
+              <Lightbulb className="size-4 text-[#0A8A7E]" /> Suggest a feature
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 border-[#CBD7E5] bg-white font-semibold text-[#0D1F3C] shadow-none hover:bg-[#F7F9FC]"
               onClick={event => openBugReport('button', event.currentTarget)}
             >
               <Bug className="size-4 text-[#0A8A7E]" /> Report a bug
@@ -2749,7 +2760,7 @@ export default function ConsultantPortal() {
           </div>
         </div>
 
-        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'issues' || screen === 'survey' || screen === 'survey-templates' || screen === 'analytics' || screen === 'dashboard' ? 'p-0!' : ''}`}>
+        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'issues' || screen === 'feature-requests' || screen === 'survey' || screen === 'survey-templates' || screen === 'analytics' || screen === 'dashboard' ? 'p-0!' : ''}`}>
 
           {/* ════════ DASHBOARD ════════ */}
           {screen === 'dashboard' && (
@@ -3576,6 +3587,10 @@ export default function ConsultantPortal() {
           {screen === 'issues' && <IssuesPage />}
 
           {screen === 'my-issues' && <MyIssuesPage />}
+
+          {screen === 'feature-requests' && <FeatureRequestsPage />}
+
+          {screen === 'my-feature-requests' && <MyFeatureRequestsPage />}
 
           {/* ════════ PERSONAL PROFILE ════════ */}
           {screen === 'profile' && (

@@ -8,7 +8,7 @@ import { useClientNewsUpdates } from '../../news/hooks/useClientNewsUpdates'
 import { useNewsOrganisations } from '../../news/hooks/useNewsOrganisations'
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '../../../components/ui/sidebar'
 import { Button } from '../../../components/ui/button'
-import { Bug } from 'lucide-react'
+import { Bug, Lightbulb } from 'lucide-react'
 import {
   Select,
   SelectContent,
@@ -25,6 +25,7 @@ import ClientActiveSurveysPage from './ClientActiveSurveysPage'
 import ClientHistoricalResultsPage from './ClientHistoricalResultsPage'
 import ClientNewsUpdatesPage from '../../news/pages/ClientNewsUpdatesPage'
 import MyIssuesPage from '../../bug-reporting/pages/MyIssuesPage'
+import MyFeatureRequestsPage from '../../feature-requests/pages/MyFeatureRequestsPage'
 import '../../../portals/consultant.css'
 import {
   SURVEY_FILE_ACCEPT,
@@ -33,6 +34,7 @@ import {
 } from '../../survey/services/surveyFilesClient'
 import supabase from '../../../lib/supabaseClient'
 import { openBugReport } from '../../bug-reporting/events'
+import { openFeatureRequest } from '../../feature-requests/events'
 
 // ── Helpers ────────────────────────────────────────────────
 
@@ -547,7 +549,7 @@ export default function ClientPortal() {
         }}
       >
         <ClientSidebar
-          screen={screen === 'profile' ? 'profile' : screen === 'settings' ? 'settings' : screen === 'active-surveys' ? 'active-surveys' : screen === 'historical-results' ? 'historical-results' : screen === 'news-updates' ? 'news-updates' : screen === 'my-issues' ? 'my-issues' : 'home'}
+          screen={screen === 'profile' ? 'profile' : screen === 'settings' ? 'settings' : screen === 'active-surveys' ? 'active-surveys' : screen === 'historical-results' ? 'historical-results' : screen === 'news-updates' ? 'news-updates' : screen === 'my-issues' ? 'my-issues' : screen === 'my-feature-requests' ? 'my-feature-requests' : 'home'}
           onScreenChange={(nextScreen) => setScreen(nextScreen)}
           unreadNewsCount={isReadOnlyPreview ? 0 : unreadNewsCount}
         />
@@ -556,7 +558,7 @@ export default function ClientPortal() {
             <div className="flex min-w-0 items-center gap-3">
               <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
               <div className="shrink-0 text-lg font-extrabold text-[#0D1F3C]">
-                {screen === 'profile' ? 'My Profile' : screen === 'settings' ? 'Settings' : screen === 'active-surveys' ? 'Active Surveys' : screen === 'historical-results' ? 'Historical Results' : screen === 'news-updates' ? 'News & Updates' : screen === 'my-issues' ? 'My Issues' : screen === 'survey' ? 'Survey' : screen === 'complete' ? 'Survey complete' : 'Home'}
+                {screen === 'profile' ? 'My Profile' : screen === 'settings' ? 'Settings' : screen === 'active-surveys' ? 'Active Surveys' : screen === 'historical-results' ? 'Historical Results' : screen === 'news-updates' ? 'News & Updates' : screen === 'my-issues' ? 'My Issues' : screen === 'my-feature-requests' ? 'My Suggestions' : screen === 'survey' ? 'Survey' : screen === 'complete' ? 'Survey complete' : 'Home'}
               </div>
               {isReadOnlyPreview && previewOrganisations.length > 0 && (
                 <div className="hidden min-w-0 border-l border-[#E8EFF5] pl-3 md:block md:w-[260px]">
@@ -604,6 +606,15 @@ export default function ClientPortal() {
               )}
             </div>
             <div className="flex items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 shrink-0 border-[#CBD7E5] bg-white px-3 font-semibold text-[#0D1F3C] shadow-none hover:bg-[#F7F9FC]"
+                onClick={event => openFeatureRequest(event.currentTarget)}
+              >
+                <Lightbulb className="size-4 text-[#A66C0C]" />
+                <span className="hidden xl:inline">Suggest a feature</span>
+              </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -690,6 +701,9 @@ export default function ClientPortal() {
 
         {/* ════════ MY REPORTED ISSUES ════════ */}
         {screen === 'my-issues' && <MyIssuesPage />}
+
+        {/* ════════ MY FEATURE SUGGESTIONS ════════ */}
+        {screen === 'my-feature-requests' && <MyFeatureRequestsPage />}
 
         {/* ════════ PROFILE ════════ */}
         {screen === 'profile' && (

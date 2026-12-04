@@ -27,12 +27,15 @@ Supabase Edge Functions remain under `supabase/functions/`. Before adding a new
 backend operation, choose one runtime for that complete operation; do not split
 the same workflow between a Vercel function and a Supabase Edge Function.
 
-The issue-reporting route at `/api/bug-reports` also expects these server-only
-variables in Vercel:
+The issue-reporting routes at `/api/bug-reports` and `/api/feature-requests`
+also expect these server-only variables in Vercel:
 
 ```text
 POSTMARK_BUG_RECEIPT_TEMPLATE_ALIAS=bug-report-receipt
 POSTMARK_BUG_STATUS_TEMPLATE_ALIAS=bug-report-status
+POSTMARK_FEATURE_RECEIPT_TEMPLATE_ALIAS=feature-request-receipt
+POSTMARK_FEATURE_STATUS_TEMPLATE_ALIAS=feature-request-status
+FEATURE_REQUEST_TO_EMAIL=support@culturexe.com
 POSTMARK_FROM_SUPPORT=support@culturexe.com
 BUG_REPORT_TO_EMAIL=support@culturexe.com
 ```

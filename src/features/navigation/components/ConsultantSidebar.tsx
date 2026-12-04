@@ -10,6 +10,7 @@ import {
   FileStack,
   Files,
   LayoutDashboard,
+  Lightbulb,
   LogOut,
   MonitorUp,
   Newspaper,
@@ -57,6 +58,8 @@ export type ConsultantScreen =
   | 'news-updates'
   | 'my-issues'
   | 'issues'
+  | 'my-feature-requests'
+  | 'feature-requests'
   | 'profile'
   | 'settings'
 
@@ -126,7 +129,9 @@ const NAVIGATION_GROUPS = [
     icon: Bug,
     items: [
       { key: 'my-issues', label: 'My Issues', icon: UserRound },
+      { key: 'my-feature-requests', label: 'My Suggestions', icon: Lightbulb },
       { key: 'issues', label: 'Reported Issues', icon: Bug },
+      { key: 'feature-requests', label: 'Feature Suggestions', icon: Lightbulb },
     ],
   },
 ] as const
@@ -163,6 +168,7 @@ const CLIENT_NAVIGATION_GROUPS = [
     icon: Bug,
     items: [
       { key: 'my-issues', label: 'My Issues', icon: Bug },
+      { key: 'my-feature-requests', label: 'My Suggestions', icon: Lightbulb },
     ],
   },
 ] as const

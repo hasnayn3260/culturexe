@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **191 frontend source files**, **24 server TypeScript files**, **33 database migrations**, and **27 SQL validators**.
+The repository currently contains **199 frontend source files**, **25 server TypeScript files**, **36 database migrations**, and **30 SQL validators**.
 
 ## Technology Stack
 
@@ -117,6 +117,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `analytics` | 14 | 0 | 5 | 1 | 0 |
 | `bug-reporting` | 11 | 2 | 2 | 2 | 1 |
 | `client` | 12 | 5 | 3 | 4 | 0 |
+| `feature-requests` | 8 | 2 | 1 | 2 | 1 |
 | `impersonation` | 3 | 0 | 0 | 0 | 0 |
 | `mfa` | 3 | 0 | 2 | 0 | 1 |
 | `navigation` | 2 | 0 | 2 | 0 | 0 |
@@ -132,6 +133,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 ```mermaid
 flowchart LR
   client --> bug_reporting
+  client --> feature_requests
   client --> navigation
   client --> news
   client --> profile
@@ -160,6 +162,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 | `/api/email/engagement` | Handler-defined | `api/email/engagement.ts` |
 | `/api/email/postmark` | Handler-defined | `api/email/postmark.ts` |
 | `/api/errors` | Handler-defined | `api/errors.ts` |
+| `/api/feature-requests` | `POST`, `GET`, `PATCH` | `api/feature-requests/index.ts` |
 | `/api/impersonation` | `POST`, `GET`, `DELETE` | `api/impersonation/index.ts` |
 | `/api/organisations` | Handler-defined | `api/organisations/index.ts` |
 | `/api/organisations/model` | Handler-defined | `api/organisations/model.ts` |
@@ -188,13 +191,16 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 
 ## Database and Row-Level Security
 
-The migration history defines **19 detected application tables**, **19 RLS-enabled tables**, and **51 named policies**.
+The migration history defines **22 detected application tables**, **22 RLS-enabled tables**, and **54 named policies**.
 
 | Table | RLS enabled | Detected policies |
 | --- | --- | --- |
 | `bug_report_attachments` | Yes | 1 |
 | `bug_report_events` | Yes | 1 |
 | `bug_reports` | Yes | 1 |
+| `feature_request_attachments` | Yes | 1 |
+| `feature_request_events` | Yes | 1 |
+| `feature_requests` | Yes | 1 |
 | `impersonation_sessions` | Yes | 0 |
 | `news_update_organisations` | Yes | 3 |
 | `news_update_views` | Yes | 5 |
@@ -298,6 +304,9 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 | `20261201110000` | Archive Bug Reports | `supabase/migrations/20261201110000_archive_bug_reports.sql` |
 | `20261203120000` | Superadmin Impersonation | `supabase/migrations/20261203120000_superadmin_impersonation.sql` |
 | `20261203130000` | Account Session Management | `supabase/migrations/20261203130000_account_session_management.sql` |
+| `20261203140000` | Fix Record Survey Access Ambiguity | `supabase/migrations/20261203140000_fix_record_survey_access_ambiguity.sql` |
+| `20261204100000` | Feature Suggestions | `supabase/migrations/20261204100000_feature_suggestions.sql` |
+| `20261204103000` | Feature Suggestion Realtime | `supabase/migrations/20261204103000_feature_suggestion_realtime.sql` |
 
 ## Email and Webhook Surfaces
 
@@ -306,7 +315,7 @@ Postmark-related modules and their statically declared tags:
 | Module | Tags |
 | --- | --- |
 | `api/email/engagement.ts` | Not statically declared |
-| `api/email/postmark.ts` | `bug-report-receipt`, `bug-report-status`, `temporary-access`, `survey-invitation`, `survey-reminder`, `survey-receipt` |
+| `api/email/postmark.ts` | `bug-report-receipt`, `bug-report-status`, `feature-request-receipt`, `feature-request-status`, `temporary-access`, `survey-invitation`, `survey-reminder`, `survey-receipt` |
 | `api/surveys/invitations.ts` | `survey-invitation` |
 | `api/surveys/receipt.ts` | `survey-receipt` |
 | `api/surveys/reminders.ts` | `survey-reminder` |
@@ -354,9 +363,12 @@ Only environment-variable names are documented. Values and secrets are never rea
 - `CULTUREXE_BANNER_URL`
 - `CULTUREXE_LOGO_URL`
 - `DEV`
+- `FEATURE_REQUEST_TO_EMAIL`
 - `IMPERSONATION_EXPIRATION_MINUTES`
 - `POSTMARK_BUG_RECEIPT_TEMPLATE_ALIAS`
 - `POSTMARK_BUG_STATUS_TEMPLATE_ALIAS`
+- `POSTMARK_FEATURE_RECEIPT_TEMPLATE_ALIAS`
+- `POSTMARK_FEATURE_STATUS_TEMPLATE_ALIAS`
 - `POSTMARK_FROM_ACCOUNTS`
 - `POSTMARK_FROM_NOTIFICATIONS`
 - `POSTMARK_FROM_REMINDERS`
@@ -387,7 +399,7 @@ Only environment-variable names are documented. Values and secrets are never rea
 
 ## Tests and Database Validators
 
-The repository contains **37 detected automated test or validator files**.
+The repository contains **40 detected automated test or validator files**.
 
 ### Application tests
 
@@ -419,7 +431,10 @@ The repository contains **37 detected automated test or validator files**.
 | Client Historical Results | `supabase/validators/validate_client_historical_results.sql` |
 | Client News Updates | `supabase/validators/validate_client_news_updates.sql` |
 | Curated Result Themes | `supabase/validators/validate_curated_result_themes.sql` |
+| Feature Suggestion Realtime | `supabase/validators/validate_feature_suggestion_realtime.sql` |
+| Feature Suggestions | `supabase/validators/validate_feature_suggestions.sql` |
 | Fix News Profile Lookup | `supabase/validators/validate_fix_news_profile_lookup.sql` |
+| Fix Record Survey Access Ambiguity | `supabase/validators/validate_fix_record_survey_access_ambiguity.sql` |
 | List Profile Managers | `supabase/validators/validate_list_profile_managers.sql` |
 | Normalise Submit Error Codes | `supabase/validators/validate_normalise_submit_error_codes.sql` |
 | Organisation Email Domain | `supabase/validators/validate_organisation_email_domain.sql` |
@@ -438,15 +453,15 @@ The repository contains **37 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 191 |
-| Feature modules | 12 |
-| Server TypeScript files | 24 |
-| Supabase migrations | 33 |
-| Supabase validators | 27 |
-| Database tables detected | 19 |
+| Frontend source files | 199 |
+| Feature modules | 13 |
+| Server TypeScript files | 25 |
+| Supabase migrations | 36 |
+| Supabase validators | 30 |
+| Database tables detected | 22 |
 | Database functions detected | 34 |
 | Database triggers detected | 5 |
-| Environment keys detected | 37 |
+| Environment keys detected | 40 |
 | Error codes detected | 22 |
 
 ---

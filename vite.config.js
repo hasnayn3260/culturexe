@@ -26,6 +26,7 @@ function localApiPlugin() {
   const routes = new Map([
     ['/api/organisations', '/api/organisations/index.ts'],
     ['/api/bug-reports', '/api/bug-reports/index.ts'],
+    ['/api/feature-requests', '/api/feature-requests/index.ts'],
     ['/api/impersonation', '/api/impersonation/index.ts'],
     ['/api/survey-templates', '/api/survey-templates/index.ts'],
     ['/api/users', '/api/users/index.ts'],

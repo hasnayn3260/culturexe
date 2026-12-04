@@ -363,3 +363,27 @@ Resume point:
 - PostgreSQL `42702` is now classified as `CXE-SRV-001`, rather than
   `CXE-VAL-001`, so internal query ambiguity is logged as a backend defect and
   raw SQL detail remains out of the user-facing toast.
+
+## Feature suggestions — 4 December 2026
+
+- Added a product-suggestion workflow alongside, but separate from, operational
+  issue reporting. The existing bug-report dialog, automated error capture and
+  reported-issue queue remain unchanged.
+- Staff and clients can submit a suggestion from the persistent top bar with a
+  product area, value, problem or opportunity, desired outcome, expected
+  benefit, optional context and up to three private supporting files.
+- Added personal `My Suggestions` history with realtime status updates, plus a
+  staff `Feature Suggestions` queue under Support with compact statistics,
+  search, status/archive filters, Markdown download, private attachments and
+  submitted, under-review, planned, declined, delivered and duplicate states.
+- Added separate `feature_requests`, `feature_request_events` and
+  `feature_request_attachments` tables with owner-or-staff read scope, private
+  five-megabyte attachment storage and an immutable workflow audit trail.
+- Added the forward realtime migration
+  `20261204103000_feature_suggestion_realtime.sql` after the base migration was
+  applied, so personal and staff status views refresh immediately without
+  rewriting applied migration history.
+- Product notifications are generated server-side and sent to
+  `FEATURE_REQUEST_TO_EMAIL`. Reporter receipts and status updates use the
+  `feature-request-receipt` and `feature-request-status` Postmark template
+  aliases. A delayed email never rolls back a saved suggestion.

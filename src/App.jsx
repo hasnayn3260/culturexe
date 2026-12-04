@@ -20,6 +20,7 @@ import ConsultantPortal from './portals/ConsultantPortal'
 import ClientPortal     from './features/client/pages/ClientPortal'
 import HowToGuide      from './pages/HowToGuide'
 import BugReportProvider from './features/bug-reporting/components/BugReportProvider'
+import FeatureRequestProvider from './features/feature-requests/components/FeatureRequestProvider'
 import AutomaticErrorReporter from './features/bug-reporting/components/AutomaticErrorReporter'
 import ImpersonationBanner from './features/impersonation/ImpersonationBanner'
 import ImpersonationSessionPage from './features/impersonation/ImpersonationSessionPage'
@@ -73,6 +74,7 @@ export default function App() {
               <Route path="/how-to-guide" element={<HowToGuide />} />
                 </Routes>
                 <BugReportProvider />
+                <FeatureRequestProvider />
                 </ErrorBoundary>
               </BrowserRouter>
             </TooltipProvider>
