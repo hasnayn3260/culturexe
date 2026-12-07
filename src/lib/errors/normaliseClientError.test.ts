@@ -160,3 +160,14 @@ test('keeps raw browser network wording out of the safe message', () => {
   assert.match(error.message, /service could not be reached/i)
   assert.equal(error.technicalMessage, 'Failed to fetch')
 })
+
+test('maps the database email-MFA guard to a specific verification message', () => {
+  const error = normaliseClientError({
+    message: 'CX008: Email verification is required for this client session.',
+    code: 'P0001',
+  })
+
+  assert.equal(error.code, 'CX008')
+  assert.equal(error.message, 'Verify your email to continue.')
+  assert.doesNotMatch(userErrorMessage(error), /client_email_mfa|P0001/i)
+})

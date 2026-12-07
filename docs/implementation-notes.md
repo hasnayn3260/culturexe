@@ -387,3 +387,29 @@ Resume point:
   `FEATURE_REQUEST_TO_EMAIL`. Reporter receipts and status updates use the
   `feature-request-receipt` and `feature-request-status` Postmark template
   aliases. A delayed email never rolls back a saved suggestion.
+
+## Client email multi-factor authentication — 7 December 2026
+
+- Added a client-only email verification step after password authentication.
+  Consultant and super-admin authenticator-app MFA remains unchanged.
+- Verification codes are six digits, expire after ten minutes, are HMAC-hashed
+  with the server-only `CLIENT_EMAIL_MFA_SECRET`, and are bound to the exact
+  Supabase Auth user and session ID that requested them.
+- A successful challenge verifies that client session for twelve hours. The
+  gate rechecks at expiry, while sign-out or session revocation naturally
+  requires a new challenge because a different Auth session ID is issued.
+- Added a PostgREST pre-request guard so client table and RPC access is rejected
+  until the matching session is verified. The only pre-verification database
+  exceptions are the owner-scoped profile read needed to determine the role and
+  the temporary-password profile update required during first login.
+- Active, audited super-admin impersonation sessions trust only their exact
+  temporary target session and expire with the impersonation window; no email
+  is sent to the impersonated client.
+- Added the `client-email-mfa` Postmark account email, safe resend throttling,
+  five-attempt limit and a cleanup path so a failed provider send does not lock
+  the resend control.
+- Added forward migration
+  `20261207103000_client_email_mfa_request_role_grants.sql` after validation
+  identified that PostgREST assumes the anonymous or authenticated request role
+  before invoking its pre-request hook. The repair grants hook execution only;
+  the MFA challenge ledger remains inaccessible to browser roles.

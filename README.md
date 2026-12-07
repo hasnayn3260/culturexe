@@ -80,7 +80,23 @@ The repository contains Supabase local configuration, but it does not contain pr
 - `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never be exposed through a `VITE_` variable.
 - `POSTMARK_SERVER_TOKEN`, webhook secrets and `CRON_SECRET` are server-only.
 - Sender addresses must be verified in the configured Postmark server.
+- Client email MFA requires the server-only `CLIENT_EMAIL_MFA_SECRET` and the
+  `client-email-mfa` Postmark template. Generate the secret with
+  `openssl rand -hex 32`; never expose it through a `VITE_` variable.
 - `.env`, `.env.development` and other populated environment files are ignored by Git. Commit changes to `.env.example`, never real secrets.
+
+Use the alias configured by `POSTMARK_CLIENT_EMAIL_MFA_TEMPLATE_ALIAS`. The
+Postmark template uses the subject `Verify your CultureXe sign-in` and this
+flat model:
+
+```json
+{
+  "recipient_name": "Jane Smith",
+  "verification_code": "123456",
+  "expires_in_minutes": 10,
+  "support_email": "support@culturexe.com"
+}
+```
 
 ## Postmark webhooks
 

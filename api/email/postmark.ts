@@ -93,6 +93,13 @@ type SendTemporaryAccessEmailInput = {
   model: TemporaryAccessTemplateModel
 }
 
+export type ClientEmailMfaTemplateModel = {
+  recipient_name: string
+  verification_code: string
+  expires_in_minutes: number
+  support_email: string
+}
+
 type SendSurveyInvitationEmailInput = {
   to: string
   model: SurveyInvitationTemplateModel
@@ -368,6 +375,26 @@ export function sendTemporaryAccessEmail({
     tag: 'temporary-access',
     metadata: {
       email_type: 'temporary-access',
+    },
+  })
+}
+
+export function sendClientEmailMfaCodeEmail(input: {
+  to: string
+  model: ClientEmailMfaTemplateModel
+  userId: string
+  authSessionId: string
+}): Promise<string> {
+  return sendPostmarkTemplateEmail({
+    category: 'accounts',
+    to: input.to,
+    templateAlias: env('POSTMARK_CLIENT_EMAIL_MFA_TEMPLATE_ALIAS') || 'client-email-mfa',
+    model: input.model,
+    tag: 'client-email-mfa',
+    metadata: {
+      email_type: 'client-email-mfa',
+      user_id: input.userId,
+      auth_session_id: input.authSessionId,
     },
   })
 }

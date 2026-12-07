@@ -5,6 +5,7 @@ import { ToastProvider } from './components/Toast.tsx'
 import ErrorBoundary from './components/ErrorBoundary'
 import ProtectedRoute from './components/ProtectedRoute'
 import RequireMfa from './routes/guards/RequireMfa'
+import RequireClientEmailMfa from './routes/guards/RequireClientEmailMfa'
 import { TooltipProvider } from './components/ui/tooltip'
 import AppUpdatePrompt from './components/AppUpdatePrompt'
 import Home            from './pages/Home'
@@ -55,7 +56,9 @@ export default function App() {
 
               <Route path="/client" element={
                 <ProtectedRoute requiredRole={['client', 'superadmin']}>
-                  <ClientPortal />
+                  <RequireClientEmailMfa>
+                    <ClientPortal />
+                  </RequireClientEmailMfa>
                 </ProtectedRoute>
               } />
 

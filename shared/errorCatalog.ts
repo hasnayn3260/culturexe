@@ -2,6 +2,7 @@ export const ERROR_CATALOG = {
   'CXE-AUTH-001': 'Please sign in to continue.',
   'CXE-AUTH-002': 'Your session has expired. Please sign in again.',
   'CXE-AUTH-003': 'You do not have permission to perform this action.',
+  'CXE-AUTH-004': 'Verify your email to continue.',
   'CXE-VAL-001': 'Some information is invalid. Check the highlighted fields and try again.',
   'CXE-DATA-001': 'The requested record could not be found.',
   'CXE-DATA-002': 'This change conflicts with existing information.',
@@ -28,6 +29,7 @@ export const ERROR_CATALOG = {
   CX005: 'This survey has already been submitted.',
   CX006: 'This survey is closed and is no longer accepting responses.',
   CX007: 'This survey visit could not be recorded. Please refresh the page.',
+  CX008: 'Verify your email to continue.',
 } as const
 
 export type CultureXeErrorCode = keyof typeof ERROR_CATALOG
@@ -83,6 +85,7 @@ export function classifyError(input: {
   let code: CultureXeErrorCode
 
   if (isCultureXeErrorCode(sourceCode)) code = sourceCode
+  else if (/\bCX008\b|email verification is required/.test(classificationMessage)) code = 'CX008'
   else if (/phone/.test(lower) && /(already|duplicate|unique)/.test(lower)) code = 'CXE-DATA-004'
   else if (/email/.test(lower) && /(already|duplicate|unique)/.test(lower)) code = 'CXE-DATA-003'
   else if (/email.*domain|domain.*email/.test(lower)) code = 'CXE-DATA-005'
@@ -115,6 +118,7 @@ export function classifyError(input: {
     code !== 'CXE-SRV-001' &&
     code !== 'CXE-SRV-002' &&
     code !== 'CXE-NET-001' &&
+    code !== 'CX008' &&
     !sourceCodeIsTechnical &&
     !TECHNICAL_MESSAGE_PATTERN.test(technicalMessage)
 
