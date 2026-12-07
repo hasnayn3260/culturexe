@@ -82,7 +82,7 @@ export const USER_IMPORT_POSITIONS: EmploymentPosition[] = [
   'Other',
 ]
 
-export const USER_IMPORT_ROLES: PlatformRole[] = ['client', 'superadmin']
+export const USER_IMPORT_ROLES: PlatformRole[] = ['client', 'organisation_owner', 'superadmin']
 
 export const USER_IMPORT_COLUMNS: UserImportColumn[] = [
   {
@@ -171,7 +171,7 @@ export const USER_IMPORT_COLUMNS: UserImportColumn[] = [
     header: 'platform_role',
     label: 'Platform role',
     required: true,
-    description: 'Controls platform authorization. Current values: client or superadmin.',
+    description: 'Controls platform authorization. Current values: client, organisation_owner or superadmin.',
     example: 'client',
     aliases: ['role', 'user_role', 'access_role'],
   },

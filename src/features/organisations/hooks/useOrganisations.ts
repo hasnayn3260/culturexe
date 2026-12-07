@@ -13,6 +13,7 @@ import {
 import type {
   CreateManagedOrganisationInput,
   ManagedOrganisation,
+  OrganisationOwnerCandidate,
   UpdateManagedOrganisationInput,
 } from '../types'
 
@@ -34,6 +35,7 @@ function errorMessage(error: unknown): string {
 
 export function useOrganisations() {
   const [organisations, setOrganisations] = useState<ManagedOrganisation[]>([])
+  const [ownerCandidates, setOwnerCandidates] = useState<OrganisationOwnerCandidate[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [pendingMutation, setPendingMutation] =
@@ -50,7 +52,8 @@ export function useOrganisations() {
 
     try {
       const records = await listManagedOrganisations(controller.signal)
-      setOrganisations(records)
+      setOrganisations(records.organisations)
+      setOwnerCandidates(records.ownerCandidates)
     } catch (requestError) {
       if (controller.signal.aborted) return
       setError(errorMessage(requestError))
@@ -172,6 +175,7 @@ export function useOrganisations() {
 
   return {
     organisations,
+    ownerCandidates,
     loading,
     error,
     pendingMutation,

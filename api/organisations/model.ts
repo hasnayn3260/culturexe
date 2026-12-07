@@ -53,6 +53,7 @@ export type OrganisationValues = {
   generalEmail: string
   mainPhone: string
   emailDomain: string
+  ownerProfileId: string | null
   contactFirstName: string
   contactSurname: string
   contactJobTitle: string
@@ -86,6 +87,7 @@ export type OrganisationRow = {
   general_email: string | null
   main_phone: string | null
   email_domain: string | null
+  owner_profile_id: string | null
   contact_first_name: string | null
   contact_surname: string | null
   contact_job_title: string | null
@@ -124,6 +126,7 @@ export type OrganisationRecord = {
   generalEmail: string | null
   mainPhone: string | null
   emailDomain: string | null
+  ownerProfileId: string | null
   contactFirstName: string | null
   contactSurname: string | null
   contactJobTitle: string | null
@@ -226,6 +229,7 @@ export function validateOrganisationValues(value: unknown): ValidationResult {
     generalEmail: text(input.generalEmail).toLowerCase(),
     mainPhone: text(input.mainPhone),
     emailDomain: normalizedDomain(input.emailDomain),
+    ownerProfileId: nullable(text(input.ownerProfileId)),
     contactFirstName: normalizedText(input.contactFirstName),
     contactSurname: normalizedText(input.contactSurname),
     contactJobTitle: normalizedText(input.contactJobTitle),
@@ -334,6 +338,7 @@ export function organisationDatabasePayload(
     general_email: values.generalEmail,
     main_phone: values.mainPhone,
     email_domain: values.emailDomain,
+    owner_profile_id: values.ownerProfileId,
     contact_first_name: values.contactFirstName,
     contact_surname: values.contactSurname,
     contact_job_title: values.contactJobTitle,
@@ -402,6 +407,7 @@ export function mapOrganisationRow(
     generalEmail: row.general_email,
     mainPhone: row.main_phone,
     emailDomain: row.email_domain,
+    ownerProfileId: row.owner_profile_id,
     contactFirstName: row.contact_first_name,
     contactSurname: row.contact_surname,
     contactJobTitle: row.contact_job_title,

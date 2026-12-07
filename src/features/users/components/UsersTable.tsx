@@ -197,7 +197,11 @@ const columns: Column[] = [
         variant="outline"
         className="border-[#CFE0EE] bg-[#F4F8FC] capitalize text-[#365473]"
       >
-        {user.role === 'superadmin' ? 'Super admin' : display(user.role)}
+        {user.role === 'superadmin'
+          ? 'Super admin'
+          : user.role === 'organisation_owner'
+            ? 'Organisation owner'
+            : display(user.role)}
       </Badge>
     ),
   },

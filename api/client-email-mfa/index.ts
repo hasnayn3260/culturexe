@@ -95,7 +95,9 @@ async function authenticate(request: Request, admin: SupabaseClient): Promise<{
   if (profileResult.error) throw profileResult.error
   const profile = profileResult.data as Profile | null
   if (!profile || profile.active === false) return json({ error: 'This account is not active.' }, 403)
-  if (profile.role !== 'client') return json({ verified: true, required: false })
+  if (profile.role !== 'client' && profile.role !== 'organisation_owner') {
+    return json({ verified: true, required: false })
+  }
 
   return { user: data.user, profile, authSessionId }
 }

@@ -105,6 +105,7 @@ export function normalizeOrganisationFormValues(
     generalEmail: normalizeEmail(values.generalEmail),
     mainPhone: clean(values.mainPhone),
     emailDomain: normalizeDomain(values.emailDomain),
+    ownerProfileId: clean(values.ownerProfileId),
     contactFirstName: cleanText(values.contactFirstName),
     contactSurname: cleanText(values.contactSurname),
     contactJobTitle: cleanText(values.contactJobTitle),

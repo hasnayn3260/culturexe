@@ -209,6 +209,7 @@ export default function UserFormDialog({
 
   const isEdit = mode === 'edit'
   const requiresEmploymentDetails = values.role === 'client'
+  const requiresOrganisation = values.role === 'client' || values.role === 'organisation_owner'
   const title = isEdit ? 'Edit user' : 'Add new user'
   const description = isEdit
     ? 'Update the user’s account, organisation and employment details.'
@@ -313,6 +314,7 @@ export default function UserFormDialog({
                 disabled={submitting}
               >
                 <option value="client">Client</option>
+                <option value="organisation_owner">Organisation owner</option>
                 <option value="superadmin">Super admin</option>
               </select>
               <FieldError message={errors.role} />
@@ -321,7 +323,7 @@ export default function UserFormDialog({
             <div>
               <FieldLabel
                 htmlFor="user-organisation"
-                required={requiresEmploymentDetails}
+                required={requiresOrganisation}
               >
                 Organisation
               </FieldLabel>
@@ -334,11 +336,11 @@ export default function UserFormDialog({
                 }}
                 aria-invalid={Boolean(errors.organisationId)}
                 className={selectClassName}
-                required={requiresEmploymentDetails}
+                required={requiresOrganisation}
                 disabled={submitting}
               >
                 <option value="">
-                  {values.role === 'client' ? 'Select organisation' : 'No organisation'}
+                  {requiresOrganisation ? 'Select organisation' : 'No organisation'}
                 </option>
                 {organisations.map((organisation) => (
                   <option key={organisation.id} value={organisation.id}>

@@ -119,6 +119,9 @@ function validDate(value: string): boolean {
 function normalizeRole(value: string): UserImportValues['role'] | null {
   const normalized = value.trim().toLowerCase().replace(/[\s_-]+/g, '')
   if (normalized === 'client') return 'client'
+  if (normalized === 'organisationowner' || normalized === 'organizationowner') {
+    return 'organisation_owner'
+  }
   if (normalized === 'superadmin') return 'superadmin'
   return null
 }
@@ -203,7 +206,7 @@ function validateRow(
     errors.email = `Email must use the organisation domain @${emailDomain}.`
   }
   if (!role || !USER_IMPORT_ROLES.includes(role)) {
-    errors.role = 'Use client or superadmin.'
+    errors.role = 'Use client, organisation_owner or superadmin.'
   }
   if (source.active === undefined || active === null) {
     errors.active = 'Use true or false.'

@@ -1,4 +1,4 @@
-export type PlatformRole = 'client' | 'superadmin'
+export type PlatformRole = 'client' | 'organisation_owner' | 'superadmin'
 
 export type EmploymentPosition =
   | 'Executive'

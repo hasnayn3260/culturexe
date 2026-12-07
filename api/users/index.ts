@@ -5,7 +5,7 @@ import { describeError, normaliseApiPayload } from '../errors.js'
 import { generateTemporaryPassword } from './temporaryPassword.js'
 import { availableUsername } from './username.js'
 
-type PlatformRole = 'client' | 'superadmin'
+type PlatformRole = 'client' | 'organisation_owner' | 'superadmin'
 
 type EmploymentPosition =
   | 'Executive'
@@ -77,7 +77,7 @@ type ValidationResult =
   | { success: true; data: UserValues }
   | { success: false; message: string }
 
-const ROLES = new Set<PlatformRole>(['client', 'superadmin'])
+const ROLES = new Set<PlatformRole>(['client', 'organisation_owner', 'superadmin'])
 const POSITIONS = new Set<EmploymentPosition>([
   'Executive',
   'Senior Manager',
@@ -234,8 +234,8 @@ function validateValues(value: unknown): ValidationResult {
   if (!ROLES.has(data.role)) {
     return { success: false, message: 'Select a valid platform role.' }
   }
-  if (data.role === 'client' && !UUID_PATTERN.test(data.organisationId)) {
-    return { success: false, message: 'Select an organisation for this client.' }
+  if ((data.role === 'client' || data.role === 'organisation_owner') && !UUID_PATTERN.test(data.organisationId)) {
+    return { success: false, message: 'Select an organisation for this account.' }
   }
   if (data.organisationId && !UUID_PATTERN.test(data.organisationId)) {
     return { success: false, message: 'Select a valid organisation.' }

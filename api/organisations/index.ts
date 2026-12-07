@@ -222,15 +222,27 @@ async function organisationById(
 
 async function handleGet(admin: SupabaseClient): Promise<Response> {
   const { supabaseUrl } = serverConfig()
-  const { data, error } = await admin
-    .from('organisations')
-    .select('*')
-    .order('name', { ascending: true })
+  const [organisationsResult, ownersResult] = await Promise.all([
+    admin.from('organisations').select('*').order('name', { ascending: true }),
+    admin
+      .from('profiles')
+      .select('id, org_id, full_name, email, active')
+      .eq('role', 'organisation_owner')
+      .order('full_name', { ascending: true }),
+  ])
 
-  if (error) throw error
+  if (organisationsResult.error) throw organisationsResult.error
+  if (ownersResult.error) throw ownersResult.error
   return json({
-    organisations: ((data || []) as OrganisationRow[]).map((row) =>
+    organisations: ((organisationsResult.data || []) as OrganisationRow[]).map((row) =>
       mapOrganisationRow(row, supabaseUrl)),
+    ownerCandidates: (ownersResult.data || []).map((owner) => ({
+      id: owner.id,
+      organisationId: owner.org_id,
+      fullName: owner.full_name,
+      email: owner.email,
+      active: owner.active !== false,
+    })),
   })
 }
 

@@ -15,7 +15,10 @@ type Props = { children: ReactNode }
 type GateState = 'loading' | 'challenge' | 'verified' | 'error'
 
 export default function RequireClientEmailMfa({ children }: Props) {
-  const { role, impersonation } = useAuth()
+  const { role, impersonation } = useAuth() as unknown as {
+    role: string | null
+    impersonation: { sessionId?: string } | null
+  }
   const [state, setState] = useState<GateState>('loading')
   const [code, setCode] = useState('')
   const [email, setEmail] = useState('your registered email address')
@@ -24,7 +27,7 @@ export default function RequireClientEmailMfa({ children }: Props) {
   const [resendSeconds, setResendSeconds] = useState(0)
   const [verifiedUntil, setVerifiedUntil] = useState<string | null>(null)
 
-  const impersonationSessionId = impersonation?.sessionId as string | undefined
+  const impersonationSessionId = impersonation?.sessionId
 
   const sendCode = useCallback(async () => {
     setBusy(true)
@@ -48,7 +51,7 @@ export default function RequireClientEmailMfa({ children }: Props) {
   }, [impersonationSessionId])
 
   const load = useCallback(async () => {
-    if (role !== 'client') {
+    if (role !== 'client' && role !== 'organisation_owner') {
       setState('verified')
       return
     }

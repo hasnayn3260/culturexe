@@ -5,6 +5,7 @@ const ROLE_REDIRECTS = {
   consultant: '/app',
   superadmin: '/app',
   client:     '/client',
+  organisation_owner: '/organisation',
   employee:   '/assess',
 }
 
@@ -31,7 +32,7 @@ function LoadingScreen() {
 
 // requiredRole accepts a string or an array of strings.
 // superadmin implicitly satisfies any 'consultant' requirement.
-export default function ProtectedRoute({ children, requiredRole }) {
+export default function ProtectedRoute({ children, requiredRole, allowSuperadmin = true }) {
   const { user, profile, role, loading } = useAuth()
 
   if (loading) return <LoadingScreen />
@@ -44,7 +45,8 @@ export default function ProtectedRoute({ children, requiredRole }) {
     const allowed = Array.isArray(requiredRole) ? requiredRole : [requiredRole]
 
     // superadmin can access every protected route
-    if (role !== 'superadmin' && !allowed.includes(role)) {
+    const hasSuperadminOverride = allowSuperadmin && role === 'superadmin'
+    if (!hasSuperadminOverride && !allowed.includes(role)) {
       const redirect = role ? (ROLE_REDIRECTS[role] || '/login') : '/login'
       return <Navigate to={redirect} replace />
     }

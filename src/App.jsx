@@ -19,6 +19,7 @@ import ResetPassword   from './pages/ResetPassword'
 import ChangeTemporaryPassword from './pages/ChangeTemporaryPassword'
 import ConsultantPortal from './portals/ConsultantPortal'
 import ClientPortal     from './features/client/pages/ClientPortal'
+import OrganisationOwnerPortal from './features/organisation-owner/pages/OrganisationOwnerPortal'
 import HowToGuide      from './pages/HowToGuide'
 import BugReportProvider from './features/bug-reporting/components/BugReportProvider'
 import FeatureRequestProvider from './features/feature-requests/components/FeatureRequestProvider'
@@ -58,6 +59,14 @@ export default function App() {
                 <ProtectedRoute requiredRole={['client', 'superadmin']}>
                   <RequireClientEmailMfa>
                     <ClientPortal />
+                  </RequireClientEmailMfa>
+                </ProtectedRoute>
+              } />
+
+              <Route path="/organisation" element={
+                <ProtectedRoute requiredRole={['organisation_owner']} allowSuperadmin={false}>
+                  <RequireClientEmailMfa>
+                    <OrganisationOwnerPortal />
                   </RequireClientEmailMfa>
                 </ProtectedRoute>
               } />

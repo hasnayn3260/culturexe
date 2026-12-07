@@ -15,7 +15,7 @@ type ValidationOptions = {
   currentUserId?: string
 }
 
-const PLATFORM_ROLES = new Set<PlatformRole>(['client', 'superadmin'])
+const PLATFORM_ROLES = new Set<PlatformRole>(['client', 'organisation_owner', 'superadmin'])
 
 const EMPLOYMENT_POSITIONS = new Set<EmploymentPosition>([
   'Executive',
@@ -101,8 +101,8 @@ export function validateUserForm(
     errors.role = 'Select a valid platform role.'
   }
 
-  if (data.role === 'client' && !data.organisationId) {
-    errors.organisationId = 'Select an organisation for this client.'
+  if ((data.role === 'client' || data.role === 'organisation_owner') && !data.organisationId) {
+    errors.organisationId = 'Select an organisation for this account.'
   } else if (data.organisationId && !UUID_PATTERN.test(data.organisationId)) {
     errors.organisationId = 'Select a valid organisation.'
   }

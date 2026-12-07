@@ -135,6 +135,7 @@ function StatCard({
 export default function OrganisationsPage() {
   const {
     organisations,
+    ownerCandidates,
     loading,
     error,
     pendingMutation,
@@ -334,6 +335,7 @@ export default function OrganisationsPage() {
         onOpenChange={setFormOpen}
         mode={editingOrganisation ? 'edit' : 'create'}
         organisation={editingOrganisation}
+        ownerCandidates={ownerCandidates}
         submitting={formPending}
         onSubmit={submitOrganisation}
       />

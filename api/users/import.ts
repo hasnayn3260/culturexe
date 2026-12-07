@@ -5,7 +5,7 @@ import { describeError, normaliseApiPayload, stageError } from '../errors.js'
 import { generateTemporaryPassword } from './temporaryPassword.js'
 import { availableUsername } from './username.js'
 
-type PlatformRole = 'client' | 'superadmin'
+type PlatformRole = 'client' | 'organisation_owner' | 'superadmin'
 
 type EmploymentPosition =
   | 'Executive'
@@ -67,7 +67,7 @@ type ValidatedRow = {
   existingUserId: string | null
 }
 
-const ROLES = new Set<PlatformRole>(['client', 'superadmin'])
+const ROLES = new Set<PlatformRole>(['client', 'organisation_owner', 'superadmin'])
 const POSITIONS = new Set<EmploymentPosition>([
   'Executive',
   'Senior Manager',
@@ -225,7 +225,7 @@ function validateRow(values: ImportRow): string | null {
   if (!EMAIL_PATTERN.test(values.email) || values.email.length > 254) {
     return 'Enter a valid email address.'
   }
-  if (!ROLES.has(values.role)) return 'Use client or superadmin as the platform role.'
+  if (!ROLES.has(values.role)) return 'Use client, organisation_owner or superadmin as the platform role.'
   if (values.phone && !PHONE_PATTERN.test(values.phone)) {
     return 'Enter a valid phone number.'
   }

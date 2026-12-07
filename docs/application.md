@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **201 frontend source files**, **26 server TypeScript files**, **38 database migrations**, and **31 SQL validators**.
+The repository currently contains **205 frontend source files**, **26 server TypeScript files**, **41 database migrations**, and **31 SQL validators**.
 
 ## Technology Stack
 
@@ -102,6 +102,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `/impersonation-session` | `ImpersonationSessionPage` | Public or token-scoped | None |
 | `/app` | `Inline route tree` | consultant, superadmin | ProtectedRoute, MFA |
 | `/client` | `Inline route tree` | client, superadmin | ProtectedRoute |
+| `/organisation` | `Inline route tree` | organisation_owner | ProtectedRoute |
 | `/assess/:token` | `Assessment` | Public or token-scoped | None |
 | `/assess/open/:openToken` | `OpenAssessmentEntry` | Public or token-scoped | None |
 | `/app/surveys/:surveyId/preview` | `Inline route tree` | superadmin | ProtectedRoute, MFA |
@@ -123,6 +124,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `mfa` | 3 | 0 | 2 | 0 | 1 |
 | `navigation` | 2 | 0 | 2 | 0 | 0 |
 | `news` | 6 | 2 | 0 | 3 | 0 |
+| `organisation-owner` | 4 | 1 | 1 | 1 | 0 |
 | `organisations` | 9 | 1 | 4 | 1 | 1 |
 | `profile` | 8 | 2 | 5 | 0 | 1 |
 | `survey` | 23 | 2 | 10 | 5 | 2 |
@@ -139,6 +141,10 @@ flowchart LR
   client --> news
   client --> profile
   client --> survey
+  organisation_owner --> bug_reporting
+  organisation_owner --> feature_requests
+  organisation_owner --> navigation
+  organisation_owner --> profile
   profile --> mfa
   profile --> users
   survey_templates --> organisations
@@ -193,7 +199,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 
 ## Database and Row-Level Security
 
-The migration history defines **23 detected application tables**, **23 RLS-enabled tables**, and **54 named policies**.
+The migration history defines **23 detected application tables**, **23 RLS-enabled tables**, and **55 named policies**.
 
 | Table | RLS enabled | Detected policies |
 | --- | --- | --- |
@@ -208,7 +214,7 @@ The migration history defines **23 detected application tables**, **23 RLS-enabl
 | `news_update_organisations` | Yes | 3 |
 | `news_update_views` | Yes | 5 |
 | `news_updates` | Yes | 3 |
-| `organisations` | Yes | 2 |
+| `organisations` | Yes | 3 |
 | `profiles` | Yes | 4 |
 | `survey` | Yes | 4 |
 | `survey_access_events` | Yes | 1 |
@@ -236,6 +242,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.finalize_respondent_on_response`
 - `public.get_email_by_username`
 - `public.get_my_org`
+- `public.get_my_organisation_owner_dashboard`
 - `public.get_my_role`
 - `public.get_open_survey_bundle`
 - `public.get_survey_assignment_bundle`
@@ -248,6 +255,10 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.list_impersonation_audit`
 - `public.list_my_auth_sessions`
 - `public.list_my_culture_score_history`
+- `public.list_my_organisation_assessment_questions`
+- `public.list_my_organisation_assessments`
+- `public.list_my_organisation_dimension_scores`
+- `public.list_my_organisation_people`
 - `public.list_my_profile_managers`
 - `public.list_organisation_culture_score_history`
 - `public.list_survey_engagement_funnel`
@@ -255,6 +266,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.record_survey_email_event`
 - `public.record_survey_email_message`
 - `public.register_open_respondent`
+- `public.require_my_organisation_owner_scope`
 - `public.revoke_my_auth_session`
 - `public.save_news_update`
 - `public.save_survey_draft`
@@ -263,6 +275,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.submit_survey_response`
 - `public.survey_accepting_responses`
 - `public.update_updated_at`
+- `public.validate_organisation_owner_assignment`
 
 ### Triggers
 
@@ -271,6 +284,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `profiles_privilege_lock`
 - `survey_template_questions_set_updated_at`
 - `survey_templates_set_updated_at`
+- `validate_organisation_owner_assignment`
 
 ## Schema Migration History
 
@@ -314,6 +328,9 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 | `20261204103000` | Feature Suggestion Realtime | `supabase/migrations/20261204103000_feature_suggestion_realtime.sql` |
 | `20261207100000` | Client Email Mfa | `supabase/migrations/20261207100000_client_email_mfa.sql` |
 | `20261207103000` | Client Email Mfa Request Role Grants | `supabase/migrations/20261207103000_client_email_mfa_request_role_grants.sql` |
+| `20261207110000` | Organisation Owner Portal | `supabase/migrations/20261207110000_organisation_owner_portal.sql` |
+| `20261207111000` | Organisation Owner Email Mfa | `supabase/migrations/20261207111000_organisation_owner_email_mfa.sql` |
+| `20261207112000` | Validate Organisation Owner Portal | `supabase/migrations/20261207112000_validate_organisation_owner_portal.sql` |
 
 ## Email and Webhook Surfaces
 
@@ -465,14 +482,14 @@ The repository contains **41 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 201 |
-| Feature modules | 14 |
+| Frontend source files | 205 |
+| Feature modules | 15 |
 | Server TypeScript files | 26 |
-| Supabase migrations | 38 |
+| Supabase migrations | 41 |
 | Supabase validators | 31 |
 | Database tables detected | 23 |
-| Database functions detected | 36 |
-| Database triggers detected | 5 |
+| Database functions detected | 43 |
+| Database triggers detected | 6 |
 | Environment keys detected | 42 |
 | Error codes detected | 24 |
 

@@ -31,6 +31,7 @@ import {
   ORGANISATION_TYPES,
   type ManagedOrganisation,
   type OrganisationFormValues,
+  type OrganisationOwnerCandidate,
 } from '../types'
 import {
   validateOrganisationForm,
@@ -45,6 +46,7 @@ type OrganisationFormDialogProps = {
   organisation?: ManagedOrganisation | null
   submitting?: boolean
   onSubmit: (values: OrganisationFormValues) => Promise<unknown>
+  ownerCandidates?: OrganisationOwnerCandidate[]
 }
 
 const EMPTY_VALUES: OrganisationFormValues = {
@@ -67,6 +69,7 @@ const EMPTY_VALUES: OrganisationFormValues = {
   generalEmail: '',
   mainPhone: '',
   emailDomain: '',
+  ownerProfileId: '',
   contactFirstName: '',
   contactSurname: '',
   contactJobTitle: '',
@@ -110,6 +113,7 @@ function valuesFromOrganisation(
     generalEmail: organisation.generalEmail || '',
     mainPhone: organisation.mainPhone || '',
     emailDomain: organisation.emailDomain || '',
+    ownerProfileId: organisation.ownerProfileId || '',
     contactFirstName: organisation.contactFirstName || '',
     contactSurname: organisation.contactSurname || '',
     contactJobTitle: organisation.contactJobTitle || '',
@@ -262,6 +266,7 @@ export default function OrganisationFormDialog({
   organisation,
   submitting = false,
   onSubmit,
+  ownerCandidates = [],
 }: OrganisationFormDialogProps) {
   const [values, setValues] = useState<OrganisationFormValues>(() =>
     valuesFromOrganisation(mode === 'edit' ? organisation : null),
@@ -805,8 +810,34 @@ export default function OrganisationFormDialog({
 
             <FormSection
               title="Platform configuration"
-              description="Regional preferences, internal reference and account state."
+              description="Owner assignment, regional preferences, internal reference and account state."
             >
+              <div className="sm:col-span-2">
+                <FieldLabel htmlFor="organisation-ownerProfileId">
+                  Organisation owner
+                </FieldLabel>
+                <select
+                  id="organisation-ownerProfileId"
+                  value={values.ownerProfileId}
+                  onChange={(event) => setField('ownerProfileId', event.target.value)}
+                  className={selectClassName}
+                  disabled={submitting || !isEdit}
+                >
+                  <option value="">No organisation owner assigned</option>
+                  {ownerCandidates
+                    .filter((candidate) => candidate.organisationId === organisation?.id)
+                    .map((candidate) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {candidate.fullName || candidate.email || 'Unnamed owner'}
+                        {candidate.email && candidate.fullName ? ` · ${candidate.email}` : ''}
+                        {!candidate.active ? ' · inactive' : ''}
+                      </option>
+                    ))}
+                </select>
+                <p className="mt-1 text-xs text-[#8A9BB0]">
+                  Create the organisation-owner account under Users first, then assign it here.
+                </p>
+              </div>
               <div>
                 <FieldLabel htmlFor="organisation-timezone" required>Timezone</FieldLabel>
                 <Input

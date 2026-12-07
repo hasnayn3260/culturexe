@@ -10,6 +10,7 @@ const ROLE_REDIRECTS = {
   superadmin: '/app',
   consultant: '/app',
   client:     '/client',
+  organisation_owner: '/organisation',
 }
 
 function FluidSVG({ size = 100, id = 'fl' }) {

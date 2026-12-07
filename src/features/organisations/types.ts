@@ -90,6 +90,7 @@ export type ManagedOrganisation = {
   generalEmail: string | null
   mainPhone: string | null
   emailDomain: string | null
+  ownerProfileId: string | null
 
   contactFirstName: string | null
   contactSurname: string | null
@@ -130,6 +131,7 @@ export type OrganisationFormValues = {
   generalEmail: string
   mainPhone: string
   emailDomain: string
+  ownerProfileId: string
 
   contactFirstName: string
   contactSurname: string
@@ -142,6 +144,14 @@ export type OrganisationFormValues = {
   preferredLocale: string
   externalReference: string
   status: OrganisationStatus
+}
+
+export type OrganisationOwnerCandidate = {
+  id: string
+  organisationId: string
+  fullName: string | null
+  email: string | null
+  active: boolean
 }
 
 export type CreateManagedOrganisationInput = OrganisationFormValues

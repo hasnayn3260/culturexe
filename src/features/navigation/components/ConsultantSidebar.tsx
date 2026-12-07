@@ -60,6 +60,10 @@ export type ConsultantScreen =
   | 'issues'
   | 'my-feature-requests'
   | 'feature-requests'
+  | 'owner-overview'
+  | 'owner-people'
+  | 'owner-assessments'
+  | 'owner-analytics'
   | 'profile'
   | 'settings'
 
@@ -67,7 +71,7 @@ type ConsultantSidebarProps = {
   screen: ConsultantScreen
   onScreenChange: (screen: ConsultantScreen) => void
   logo: ReactNode
-  variant?: 'consultant' | 'client'
+  variant?: 'consultant' | 'client' | 'organisation-owner'
   navigationBadges?: Record<string, number>
   clientPreviewOrganisationId?: string | null
 }
@@ -173,12 +177,43 @@ const CLIENT_NAVIGATION_GROUPS = [
   },
 ] as const
 
+const ORGANISATION_OWNER_NAVIGATION_GROUPS = [
+  {
+    key: 'organisation-portal',
+    label: 'Organisation Portal',
+    icon: Blocks,
+    items: [
+      { key: 'owner-overview', label: 'Overview', icon: LayoutDashboard },
+    ],
+  },
+  {
+    key: 'organisation-management',
+    label: 'Organisation Management',
+    icon: Building2,
+    items: [
+      { key: 'owner-people', label: 'People', icon: UsersRound },
+      { key: 'owner-assessments', label: 'Assessments', icon: ClipboardList },
+      { key: 'owner-analytics', label: 'Analytics', icon: BarChart3 },
+    ],
+  },
+  {
+    key: 'owner-support',
+    label: 'Support',
+    icon: Bug,
+    items: [
+      { key: 'my-issues', label: 'My Issues', icon: Bug },
+      { key: 'my-feature-requests', label: 'My Suggestions', icon: Lightbulb },
+    ],
+  },
+] as const
+
 const ROLE_LABELS: Record<string, string> = {
   superadmin: 'Super Admin',
   super_admin: 'Super Admin',
   consultant: 'Consultant',
   client: 'Client',
   employee: 'Employee',
+  organisation_owner: 'Organisation Owner',
 }
 
 function getInitials(fullName?: string | null): string {
@@ -214,6 +249,9 @@ export default function ConsultantSidebar({
     'client-assessments': true,
     'client-communications': true,
     'client-support': true,
+    'organisation-portal': true,
+    'organisation-management': true,
+    'owner-support': true,
   })
 
   const fullName = auth.profile?.full_name || 'CultureXe User'
@@ -221,7 +259,11 @@ export default function ConsultantSidebar({
   const roleLabel = auth.role ? ROLE_LABELS[auth.role] || auth.role : ''
   const isSuperAdmin = auth.role === 'superadmin' || auth.role === 'super_admin'
   const isCollapsed = state === 'collapsed' && !isMobile
-  const navigationGroups = variant === 'client' ? CLIENT_NAVIGATION_GROUPS : NAVIGATION_GROUPS
+  const navigationGroups = variant === 'client'
+    ? CLIENT_NAVIGATION_GROUPS
+    : variant === 'organisation-owner'
+      ? ORGANISATION_OWNER_NAVIGATION_GROUPS
+      : NAVIGATION_GROUPS
   const clientPreviewHref = clientPreviewOrganisationId
     ? `/client?preview=1&organisationId=${encodeURIComponent(clientPreviewOrganisationId)}`
     : '/client?preview=1'
@@ -257,7 +299,7 @@ export default function ConsultantSidebar({
             : 'w-(--sidebar-width)! min-w-(--sidebar-width)! max-w-(--sidebar-width)! gap-1 py-4'}
         >
           {navigationGroups.filter(
-            (group) => variant === 'client' || group.key !== 'configuration' || isSuperAdmin,
+            (group) => variant !== 'consultant' || group.key !== 'configuration' || isSuperAdmin,
           ).map((group) => {
             const groupOpen = openGroups[group.key] !== false
             const GroupIcon = group.icon
@@ -304,7 +346,7 @@ export default function ConsultantSidebar({
                     <SidebarMenu className="w-full! gap-1.5">
                       {group.items
                         .filter((item) =>
-                          variant === 'client' || item.key !== 'survey-templates' || isSuperAdmin)
+                          variant !== 'consultant' || item.key !== 'survey-templates' || isSuperAdmin)
                         .map((item) => {
                           const isExternalLink = 'href' in item
 

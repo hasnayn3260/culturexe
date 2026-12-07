@@ -8,6 +8,7 @@ import type {
   CreateManagedOrganisationInput,
   ManagedOrganisation,
   OrganisationFormValues,
+  OrganisationOwnerCandidate,
   UpdateManagedOrganisationInput,
 } from '../types'
 
@@ -15,6 +16,7 @@ const ADMIN_ORGANISATIONS_ENDPOINT = '/api/organisations'
 
 type OrganisationsResponse = {
   organisations: ManagedOrganisation[]
+  ownerCandidates: OrganisationOwnerCandidate[]
 }
 
 type OrganisationResponse = {
@@ -122,9 +124,9 @@ function organisationFormData(
 
 export async function listManagedOrganisations(
   signal?: AbortSignal,
-): Promise<ManagedOrganisation[]> {
+): Promise<OrganisationsResponse> {
   const response = await organisationsRequest<OrganisationsResponse>({ signal })
-  return response.organisations
+  return response
 }
 
 export async function createManagedOrganisation(

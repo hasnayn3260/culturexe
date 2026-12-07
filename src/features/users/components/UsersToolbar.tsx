@@ -155,6 +155,7 @@ export default function UsersToolbar({
         >
           <option value="all">All roles</option>
           <option value="client">Client</option>
+          <option value="organisation_owner">Organisation owner</option>
           <option value="superadmin">Super admin</option>
         </select>
 

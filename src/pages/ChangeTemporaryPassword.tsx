@@ -12,6 +12,7 @@ const ROLE_REDIRECTS: Record<string, string> = {
   superadmin: '/app',
   consultant: '/app',
   client: '/client',
+  organisation_owner: '/organisation',
 }
 
 type TemporaryPasswordAuth = {

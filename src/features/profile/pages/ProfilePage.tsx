@@ -24,6 +24,7 @@ const ROLE_LABELS: Record<string, string> = {
   super_admin: 'Super Admin',
   consultant: 'Consultant',
   client: 'Client',
+  organisation_owner: 'Organisation Owner',
   employee: 'Employee',
 }
 
