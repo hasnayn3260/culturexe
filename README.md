@@ -94,25 +94,191 @@ Add `POSTMARK_WEBHOOK_SECRET` as the custom `X-Webhook-Secret` header. Enable De
 
 ## Available commands
 
+All Node and npm commands can be run through the project toolchain with
+`mise exec --`, for example `mise exec -- npm run dev`. If the correct Node
+version is already active, the shorter `npm ...` form is equivalent.
+
+### Install and run
+
 ```bash
+# Install the locked dependency versions (preferred for a clean checkout or CI)
+npm ci
+
+# Update dependencies from package.json when intentionally changing the lockfile
+npm install
+
+# Create the local environment file the first time
+cp .env.example .env.development
+
 # Start Vite and the local API adapter
 npm run dev
 
-# Create and preview a production build
+# Create a production build
 npm run build
-npm run preview
 
-# Run ESLint
+# Serve the completed production build locally
+npm run preview
+```
+
+The common mise equivalents are:
+
+```bash
+mise exec -- npm ci
+mise exec -- npm run dev
+mise exec -- npm run build
+mise exec -- npm run preview
+```
+
+### Code quality and tests
+
+```bash
+# Run ESLint across the repository
 npm run lint
 
-# Run analytics unit tests
+# Run every analytics test suite
 npm run test:analytics
 
-# Run individual server policy tests
+# Run individual analytics suites
+npm run test:likert
+npm run test:quality
+npm run test:analytics-export
+
+# Run server-policy tests
 npm run test:survey-files
 npm run test:reminders
 npm run test:invitations
 ```
+
+### Architecture document
+
+```bash
+# Regenerate docs/application.md from the current codebase
+npm run docs:architecture
+
+# Regenerate it and fail if the committed document was out of date
+npm run docs:architecture:check
+```
+
+Commit `docs/application.md` whenever regeneration changes it. Do not edit the
+generated file manually.
+
+### Supabase project setup
+
+The examples below use the current Supabase CLI `--remote` syntax. `npx`
+downloads or runs the CLI without requiring a global installation.
+
+```bash
+# Authenticate the CLI
+npx supabase login
+
+# Link this checkout to the intended Supabase project
+npx supabase link --project-ref your-project-ref
+
+# Confirm local and remote migration history
+npx supabase migration list
+```
+
+Always confirm the linked project before a command that targets `--remote`.
+
+### Create and apply a database migration
+
+```bash
+# Create an empty timestamped migration
+npx supabase migration new descriptive_change_name
+
+# Review which pending migrations would be applied; this changes nothing
+npx supabase db push --remote --dry-run
+
+# Apply pending migrations to the linked project
+npx supabase db push --remote
+
+# Confirm that migration history now matches
+npx supabase migration list
+```
+
+Write schema, function, RLS, grant, storage and realtime changes in the new SQL
+file under `supabase/migrations/`. Do not make an untracked Dashboard-only
+change: if an emergency change is made in the Dashboard, capture it immediately
+with `npx supabase db pull --remote` and review the generated migration before
+committing it.
+
+### Validate a database migration
+
+Run the validator paired with the migration after pushing it. Validators are
+read-only and every row must return `PASS` with `issue_count = 0`.
+
+```bash
+# Run one validator against the linked project
+npx supabase db query --remote --read-only \
+  --file supabase/validators/validate_feature_suggestions.sql \
+  --output table
+
+# Substitute the matching validator for another migration
+npx supabase db query --remote --read-only \
+  --file supabase/validators/validate_name_of_change.sql \
+  --output table
+```
+
+The same validator file can be pasted into the Supabase SQL Editor when CLI
+database-query access is unavailable.
+
+### Refresh the committed schema and generated database types
+
+Run these after the migration and validator succeed:
+
+```bash
+# Refresh the public-schema snapshot from the linked project
+npx supabase db dump --remote --schema public --file supabase/schema.sql
+
+# Refresh generated TypeScript types from the linked project
+npx supabase gen types --remote --lang typescript --schema public \
+  > supabase/database.types.ts
+
+# Review both generated changes before committing
+git diff -- supabase/schema.sql supabase/database.types.ts
+```
+
+The schema dump is structure-only; it does not export production records.
+
+### Optional fully local Supabase stack
+
+Docker must be running for these commands.
+
+```bash
+# Start local Supabase services
+npx supabase start
+
+# Show local URLs, ports and generated keys
+npx supabase status
+
+# Rebuild only the local database from migrations and seed data
+# WARNING: this deletes data in the local Supabase database.
+npx supabase db reset
+
+# Generate a migration from intentional local schema changes
+npx supabase db diff --schema public -f descriptive_change_name
+
+# Stop local Supabase services
+npx supabase stop
+```
+
+Never run `db reset --remote` as part of normal development or deployment.
+
+### Pre-commit and pre-deployment checks
+
+```bash
+npm run lint
+npm run test:analytics
+npm run test:survey-files
+npm run test:reminders
+npm run test:invitations
+npm run build
+npm run docs:architecture:check
+npx supabase db push --remote --dry-run
+```
+
+If the release contains a database migration, apply it and run its matching
+validator before releasing frontend or API code that depends on the change.
 
 ## Generated architecture documentation
 
