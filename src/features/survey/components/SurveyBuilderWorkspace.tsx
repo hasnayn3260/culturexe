@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   CalendarDays,
+  CheckCircle2,
   CheckSquare2,
   ChevronDown,
   CircleDot,
@@ -14,12 +15,14 @@ import {
   ListPlus,
   LoaderCircle,
   LockKeyhole,
+  MessageSquareText,
   Paperclip,
   Pencil,
   Plus,
   Star,
   TextCursorInput,
   Trash2,
+  Undo2,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -43,6 +46,7 @@ import type {
   SurveyQuestion,
   SurveyQuestionInput,
   SurveyQuestionUpdate,
+  SurveyReviewComment,
 } from '../hooks/useSurveyDetails'
 import SurveyQuestionForm, {
   surveyQuestionTypeLabel,
@@ -62,6 +66,11 @@ type SurveyBuilderWorkspaceProps = {
   onMoveQuestion: (
     questionId: string,
     direction: QuestionMoveDirection,
+  ) => Promise<unknown> | unknown
+  reviewComments?: SurveyReviewComment[]
+  onSetReviewCommentResolved?: (
+    commentId: string,
+    resolved: boolean,
   ) => Promise<unknown> | unknown
 }
 
@@ -153,12 +162,15 @@ export default function SurveyBuilderWorkspace({
   onDeleteQuestion,
   onDeleteAllQuestions,
   onMoveQuestion,
+  reviewComments = [],
+  onSetReviewCommentResolved,
 }: SurveyBuilderWorkspaceProps) {
   const [addingQuestion, setAddingQuestion] = useState(false)
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SurveyQuestion | 'all' | null>(null)
   const [pending, setPending] = useState<PendingAction | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reviewPending, setReviewPending] = useState<string | null>(null)
 
   const orderedQuestions = useMemo(
     () => [...questions].sort((first, second) =>
@@ -170,6 +182,20 @@ export default function SurveyBuilderWorkspace({
     [editingQuestionId, questions],
   )
   const isPending = pending !== null
+  const openReviewCount = reviewComments.filter(({ status }) => status === 'open').length
+
+  async function updateReviewComment(commentId: string, resolved: boolean) {
+    if (!onSetReviewCommentResolved || reviewPending) return
+    setReviewPending(commentId)
+    setError(null)
+    try {
+      await onSetReviewCommentResolved(commentId, resolved)
+    } catch (caughtError) {
+      setError(messageFrom(caughtError))
+    } finally {
+      setReviewPending(null)
+    }
+  }
 
   async function runAction(
     action: PendingAction,
@@ -289,6 +315,19 @@ export default function SurveyBuilderWorkspace({
               >
                 {orderedQuestions.length}
               </Badge>
+              {reviewComments.length > 0 && (
+                <Badge
+                  variant="outline"
+                  className={openReviewCount > 0
+                    ? 'border-[#E7D6AE] bg-[#FFF9EA] text-[#785817]'
+                    : 'border-[#BDE6E1] bg-[#ECFAF8] text-[#087C72]'}
+                >
+                  <MessageSquareText />
+                  {openReviewCount > 0
+                    ? `${openReviewCount} open review ${openReviewCount === 1 ? 'comment' : 'comments'}`
+                    : 'Review complete'}
+                </Badge>
+              )}
             </div>
             <p className="mt-1 text-sm text-[#8A9BB0]">
               Add, edit and arrange the questionnaire shown to respondents.
@@ -359,6 +398,9 @@ export default function SurveyBuilderWorkspace({
             const isEditing = editingQuestionId === question.id
             const optionSummary = questionOptionSummary(question)
             const questionPending = pending?.questionId === question.id
+            const questionComments = reviewComments.filter(
+              (comment) => comment.question_id === question.id,
+            )
 
             return (
               <div key={question.id} className="space-y-3">
@@ -473,6 +515,48 @@ export default function SurveyBuilderWorkspace({
                     </div>
                   </div>
                 </article>
+
+                {questionComments.length > 0 && (
+                  <div className="ml-0 space-y-2 rounded-2xl border border-[#D8E6EE] bg-[#F7FAFC] p-4 sm:ml-12">
+                    <div className="flex items-center gap-2 text-xs font-bold tracking-[0.08em] text-[#526A88] uppercase">
+                      <MessageSquareText className="size-4" /> Organisation review
+                    </div>
+                    {questionComments.map((comment) => (
+                      <div key={comment.id} className="rounded-xl border border-[#DFE6EE] bg-white p-3">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-[#0D1F3C]">{comment.author_name}</span>
+                              <Badge
+                                variant="outline"
+                                className={comment.status === 'resolved'
+                                  ? 'border-[#BDE6E1] bg-[#ECFAF8] text-[#087C72]'
+                                  : 'border-[#E7D6AE] bg-[#FFF9EA] text-[#785817]'}
+                              >
+                                {comment.status === 'resolved' ? 'Resolved' : 'Open'}
+                              </Badge>
+                            </div>
+                            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#536A84]">{comment.body}</p>
+                          </div>
+                          {onSetReviewCommentResolved && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => void updateReviewComment(comment.id, comment.status !== 'resolved')}
+                              disabled={reviewPending !== null}
+                            >
+                              {reviewPending === comment.id
+                                ? <LoaderCircle className="animate-spin" />
+                                : comment.status === 'resolved' ? <Undo2 /> : <CheckCircle2 />}
+                              {comment.status === 'resolved' ? 'Reopen' : 'Resolve'}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {isEditing && editingQuestion && (
                   <SurveyQuestionForm

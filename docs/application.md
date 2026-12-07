@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **205 frontend source files**, **26 server TypeScript files**, **41 database migrations**, and **31 SQL validators**.
+The repository currently contains **205 frontend source files**, **26 server TypeScript files**, **45 database migrations**, and **31 SQL validators**.
 
 ## Technology Stack
 
@@ -199,7 +199,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 
 ## Database and Row-Level Security
 
-The migration history defines **23 detected application tables**, **23 RLS-enabled tables**, and **55 named policies**.
+The migration history defines **24 detected application tables**, **24 RLS-enabled tables**, and **55 named policies**.
 
 | Table | RLS enabled | Detected policies |
 | --- | --- | --- |
@@ -224,6 +224,7 @@ The migration history defines **23 detected application tables**, **23 RLS-enabl
 | `survey_respondents` | Yes | 7 |
 | `survey_responses` | Yes | 7 |
 | `survey_result_themes` | Yes | 1 |
+| `survey_review_comments` | Yes | 0 |
 | `survey_template_questions` | Yes | 1 |
 | `survey_templates` | Yes | 1 |
 
@@ -233,6 +234,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 
 ### Functions
 
+- `public.add_survey_review_comment`
 - `public.can_manage_result_themes`
 - `public.can_read_news_update`
 - `public.can_read_survey_engagement`
@@ -262,6 +264,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.list_my_profile_managers`
 - `public.list_organisation_culture_score_history`
 - `public.list_survey_engagement_funnel`
+- `public.list_survey_review_comments`
 - `public.record_survey_access`
 - `public.record_survey_email_event`
 - `public.record_survey_email_message`
@@ -271,6 +274,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.save_news_update`
 - `public.save_survey_draft`
 - `public.save_survey_result_theme`
+- `public.set_survey_review_comment_resolved`
 - `public.start_survey_response`
 - `public.submit_survey_response`
 - `public.survey_accepting_responses`
@@ -331,6 +335,10 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 | `20261207110000` | Organisation Owner Portal | `supabase/migrations/20261207110000_organisation_owner_portal.sql` |
 | `20261207111000` | Organisation Owner Email Mfa | `supabase/migrations/20261207111000_organisation_owner_email_mfa.sql` |
 | `20261207112000` | Validate Organisation Owner Portal | `supabase/migrations/20261207112000_validate_organisation_owner_portal.sql` |
+| `20261207113000` | Repair Email Mfa Request Role Grants | `supabase/migrations/20261207113000_repair_email_mfa_request_role_grants.sql` |
+| `20261207113500` | Validate Email Mfa Request Role Grants | `supabase/migrations/20261207113500_validate_email_mfa_request_role_grants.sql` |
+| `20261207114000` | Organisation Survey Review Comments | `supabase/migrations/20261207114000_organisation_survey_review_comments.sql` |
+| `20261207115000` | Validate Organisation Survey Review Comments | `supabase/migrations/20261207115000_validate_organisation_survey_review_comments.sql` |
 
 ## Email and Webhook Surfaces
 
@@ -485,10 +493,10 @@ The repository contains **41 detected automated test or validator files**.
 | Frontend source files | 205 |
 | Feature modules | 15 |
 | Server TypeScript files | 26 |
-| Supabase migrations | 41 |
+| Supabase migrations | 45 |
 | Supabase validators | 31 |
-| Database tables detected | 23 |
-| Database functions detected | 43 |
+| Database tables detected | 24 |
+| Database functions detected | 46 |
 | Database triggers detected | 6 |
 | Environment keys detected | 42 |
 | Error codes detected | 24 |

@@ -8,6 +8,7 @@ import type {
   OrganisationAssessmentQuestion,
   OrganisationDimensionScore,
   OrganisationPerson,
+  SurveyReviewComment,
 } from '../types'
 
 type PortalState = {
@@ -82,5 +83,34 @@ export function useOrganisationOwnerPortal() {
     return (data || []) as OrganisationAssessmentQuestion[]
   }, [])
 
-  return { ...state, refresh, loadAssessmentQuestions }
+  const loadAssessmentReviewComments = useCallback(async (surveyId: string) => {
+    const { data, error } = await supabase.rpc(
+      'list_survey_review_comments',
+      { p_survey_id: surveyId },
+    )
+    if (error) throw error
+    return (data || []) as SurveyReviewComment[]
+  }, [])
+
+  const addAssessmentReviewComment = useCallback(async (
+    surveyId: string,
+    questionId: string,
+    body: string,
+  ) => {
+    const { error } = await supabase.rpc('add_survey_review_comment', {
+      p_survey_id: surveyId,
+      p_question_id: questionId,
+      p_body: body,
+    })
+    if (error) throw error
+    return loadAssessmentReviewComments(surveyId)
+  }, [loadAssessmentReviewComments])
+
+  return {
+    ...state,
+    refresh,
+    loadAssessmentQuestions,
+    loadAssessmentReviewComments,
+    addAssessmentReviewComment,
+  }
 }

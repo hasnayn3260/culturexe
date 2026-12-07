@@ -12,7 +12,10 @@ export function useAdminData() {
     // Try with org join first; fall back to plain select if join fails
     const { data, error: err } = await supabase
       .from('profiles')
-      .select('*, organisations(id, name)')
+      // organisations now also references its owner profile. Select the
+      // profile's organisation through the intended FK explicitly so
+      // PostgREST never has to guess between the two relationships.
+      .select('*, organisations!profiles_org_id_fkey(id, name)')
       .order('created_at', { ascending: false })
 
     if (err) {
@@ -21,16 +24,13 @@ export function useAdminData() {
         .select('*')
         .order('created_at', { ascending: false })
       if (err2) throw new Error(err2.message)
-      setUsers(plain || [])
-      return
+      return plain || []
     }
 
-    setUsers(
-      (data || []).map(u => ({
-        ...u,
-        org_name: u.organisations?.name || null,
-      }))
-    )
+    return (data || []).map(u => ({
+      ...u,
+      org_name: u.organisations?.name || null,
+    }))
   }, [])
 
   const fetchOrgs = useCallback(async () => {
@@ -39,15 +39,30 @@ export function useAdminData() {
       .select('id, name')
       .order('name')
     if (err) throw new Error(err.message)
-    setOrgs(data || [])
+    return data || []
   }, [])
+
+  const refetchUsers = useCallback(async () => {
+    const nextUsers = await fetchUsers()
+    setUsers(nextUsers)
+    return nextUsers
+  }, [fetchUsers])
+
+  const refetchOrgs = useCallback(async () => {
+    const nextOrganisations = await fetchOrgs()
+    setOrgs(nextOrganisations)
+    return nextOrganisations
+  }, [fetchOrgs])
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setError(null)
 
     Promise.all([fetchUsers(), fetchOrgs()])
+      .then(([nextUsers, nextOrganisations]) => {
+        if (cancelled) return
+        setUsers(nextUsers)
+        setOrgs(nextOrganisations)
+      })
       .catch(e => {
         if (!cancelled) setError(reportClientError(e, 'Administration data could not be loaded.'))
       })
@@ -73,7 +88,7 @@ export function useAdminData() {
 
     const result = await response.json()
     if (!response.ok) throw new Error(result.error)
-    await fetchUsers()
+    await refetchUsers()
     return result
   }
 
@@ -83,7 +98,7 @@ export function useAdminData() {
       .update(updates)
       .eq('id', id)
     if (err) throw new Error(err.message)
-    await fetchUsers()
+    await refetchUsers()
   }
 
   async function deactivateUser(id) {
@@ -98,7 +113,7 @@ export function useAdminData() {
     createUser,
     updateUser,
     deactivateUser,
-    refetchUsers: fetchUsers,
-    refetchOrgs:  fetchOrgs,
+    refetchUsers,
+    refetchOrgs,
   }
 }

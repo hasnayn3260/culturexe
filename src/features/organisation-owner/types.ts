@@ -50,6 +50,19 @@ export type OrganisationAssessmentQuestion = {
   options: unknown
 }
 
+export type SurveyReviewComment = {
+  id: string
+  survey_id: string
+  question_id: string
+  body: string
+  status: 'open' | 'resolved'
+  author_name: string
+  author_role: string
+  created_at: string
+  updated_at: string
+  resolved_at: string | null
+}
+
 export type OrganisationDimensionScore = {
   assessment_type: string | null
   survey_id: string

@@ -88,6 +88,19 @@ export type SurveyResponse = {
   receipt_email_message_id: string | null
 }
 
+export type SurveyReviewComment = {
+  id: string
+  survey_id: string
+  question_id: string
+  body: string
+  status: 'open' | 'resolved'
+  author_name: string
+  author_role: string
+  created_at: string
+  updated_at: string
+  resolved_at: string | null
+}
+
 export type SurveyUpdate = Partial<
   Pick<
     SurveyDetail,
@@ -151,6 +164,7 @@ export function useSurveyDetails(surveyId?: string | null) {
   const [questions, setQuestions] = useState<SurveyQuestion[]>([])
   const [respondents, setRespondents] = useState<SurveyRespondent[]>([])
   const [responses, setResponses] = useState<SurveyResponse[]>([])
+  const [reviewComments, setReviewComments] = useState<SurveyReviewComment[]>([])
   const [loading, setLoading] = useState(Boolean(surveyId))
   const [error, setError] = useState<string | null>(null)
 
@@ -162,6 +176,7 @@ export function useSurveyDetails(surveyId?: string | null) {
     setQuestions([])
     setRespondents([])
     setResponses([])
+    setReviewComments([])
   }, [])
 
   const refetch = useCallback(
@@ -194,7 +209,7 @@ export function useSurveyDetails(surveyId?: string | null) {
           return
         }
 
-        const [questionResult, respondentResult, responseResult] =
+        const [questionResult, respondentResult, responseResult, reviewCommentResult] =
           await Promise.all([
             supabase
               .from('survey_questions')
@@ -210,17 +225,22 @@ export function useSurveyDetails(surveyId?: string | null) {
               .from('survey_responses')
               .select('*')
               .eq('survey_id', surveyId),
+            supabase.rpc('list_survey_review_comments', {
+              p_survey_id: surveyId,
+            }),
           ])
 
         if (questionResult.error) throw questionResult.error
         if (respondentResult.error) throw respondentResult.error
         if (responseResult.error) throw responseResult.error
+        if (reviewCommentResult.error) throw reviewCommentResult.error
         if (requestSequence !== requestSequenceRef.current) return
 
         setSurvey(surveyData as SurveyDetail)
         setQuestions((questionResult.data ?? []) as SurveyQuestion[])
         setRespondents((respondentResult.data ?? []) as SurveyRespondent[])
         setResponses((responseResult.data ?? []) as SurveyResponse[])
+        setReviewComments((reviewCommentResult.data ?? []) as SurveyReviewComment[])
       } catch (caughtError) {
         if (requestSequence !== requestSequenceRef.current) return
         clearSurvey()
@@ -328,6 +348,19 @@ export function useSurveyDetails(surveyId?: string | null) {
 
     return surveyId
   }, [survey?.id, surveyId])
+
+  const setReviewCommentResolved = useCallback(async (
+    commentId: string,
+    resolved: boolean,
+  ) => {
+    requireSurveyId()
+    const { error: resolveError } = await supabase.rpc(
+      'set_survey_review_comment_resolved',
+      { p_comment_id: commentId, p_resolved: resolved },
+    )
+    if (resolveError) throw resolveError
+    await refetch({ silent: true })
+  }, [refetch, requireSurveyId])
 
   const requireEditableQuestionnaire = useCallback(() => {
     const selectedSurveyId = requireSurveyId()
@@ -610,6 +643,7 @@ export function useSurveyDetails(surveyId?: string | null) {
     questions,
     respondents,
     responses,
+    reviewComments,
     effectiveStatus,
     questionnaireLocked,
     loading,
@@ -621,6 +655,7 @@ export function useSurveyDetails(surveyId?: string | null) {
     deleteQuestion,
     deleteAllQuestions,
     moveQuestion,
+    setReviewCommentResolved,
     addRespondents,
     listOrganisationUsers,
     addOrganisationUsers,

@@ -7,8 +7,11 @@ import {
   CheckCircle2,
   ClipboardList,
   Lightbulb,
+  LoaderCircle,
+  MessageSquareText,
   RefreshCw,
   Search,
+  Send,
   UsersRound,
 } from 'lucide-react'
 
@@ -36,6 +39,7 @@ import type {
   OrganisationAssessment,
   OrganisationAssessmentQuestion,
   OrganisationOwnerScreen,
+  SurveyReviewComment,
 } from '../types'
 
 import '@/portals/consultant.css'
@@ -149,6 +153,10 @@ export default function OrganisationOwnerPortal() {
   const [questions, setQuestions] = useState<OrganisationAssessmentQuestion[]>([])
   const [questionsLoading, setQuestionsLoading] = useState(false)
   const [questionsError, setQuestionsError] = useState<string | null>(null)
+  const [reviewComments, setReviewComments] = useState<SurveyReviewComment[]>([])
+  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({})
+  const [commentPending, setCommentPending] = useState<string | null>(null)
+  const [commentError, setCommentError] = useState<string | null>(null)
   const {
     dashboard,
     people,
@@ -158,15 +166,25 @@ export default function OrganisationOwnerPortal() {
     error,
     refresh,
     loadAssessmentQuestions,
+    loadAssessmentReviewComments,
+    addAssessmentReviewComment,
   } = useOrganisationOwnerPortal()
 
   async function viewQuestions(assessment: OrganisationAssessment) {
     setQuestionAssessment(assessment)
     setQuestions([])
+    setReviewComments([])
+    setCommentDrafts({})
+    setCommentError(null)
     setQuestionsError(null)
     setQuestionsLoading(true)
     try {
-      setQuestions(await loadAssessmentQuestions(assessment.id))
+      const [assessmentQuestions, comments] = await Promise.all([
+        loadAssessmentQuestions(assessment.id),
+        loadAssessmentReviewComments(assessment.id),
+      ])
+      setQuestions(assessmentQuestions)
+      setReviewComments(comments)
     } catch (questionError) {
       setQuestionsError(
         questionError instanceof Error
@@ -175,6 +193,35 @@ export default function OrganisationOwnerPortal() {
       )
     } finally {
       setQuestionsLoading(false)
+    }
+  }
+
+  async function submitReviewComment(questionId: string) {
+    if (!questionAssessment || commentPending) return
+    const body = (commentDrafts[questionId] || '').trim()
+    if (!body) {
+      setCommentError('Enter a comment before sending it to the consultant.')
+      return
+    }
+
+    setCommentPending(questionId)
+    setCommentError(null)
+    try {
+      const comments = await addAssessmentReviewComment(
+        questionAssessment.id,
+        questionId,
+        body,
+      )
+      setReviewComments(comments)
+      setCommentDrafts((current) => ({ ...current, [questionId]: '' }))
+    } catch (caughtError) {
+      setCommentError(
+        caughtError instanceof Error
+          ? caughtError.message
+          : 'The review comment could not be sent.',
+      )
+    } finally {
+      setCommentPending(null)
     }
   }
 
@@ -345,7 +392,7 @@ export default function OrganisationOwnerPortal() {
               <DialogHeader>
                 <DialogTitle>{questionAssessment?.title || 'Assessment questions'}</DialogTitle>
                 <DialogDescription>
-                  Read-only question structure. Responses and respondent information are not available here.
+                  Review the question structure and leave feedback for the consultant. Responses and respondent information are not available here.
                 </DialogDescription>
               </DialogHeader>
               {questionsLoading ? (
@@ -357,7 +404,13 @@ export default function OrganisationOwnerPortal() {
               ) : questions.length === 0 ? (
                 <EmptyState>This assessment does not have any questions yet.</EmptyState>
               ) : (
-                <ol className="space-y-3">
+                <div className="space-y-3">
+                  {commentError && (
+                    <div className="rounded-xl border border-[#FFD2C8] bg-[#FFF3F0] p-4 text-sm text-[#A44732]">
+                      {commentError}
+                    </div>
+                  )}
+                  <ol className="space-y-3">
                   {questions.map((question, index) => (
                     <li key={question.id} className="rounded-xl border border-[#DCE5EF] p-4">
                       <div className="flex gap-3">
@@ -371,11 +424,58 @@ export default function OrganisationOwnerPortal() {
                             {question.dimension && <span className="rounded-full bg-[#F2F5F8] px-2 py-1">{question.dimension}</span>}
                           </div>
                           {question.hint && <p className="mt-2 text-sm text-[#70839D]">{question.hint}</p>}
+                          {reviewComments.filter((comment) => comment.question_id === question.id).length > 0 && (
+                            <div className="mt-4 space-y-2">
+                              {reviewComments
+                                .filter((comment) => comment.question_id === question.id)
+                                .map((comment) => (
+                                  <div key={comment.id} className="rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] p-3 text-sm">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="font-semibold text-[#314966]">{comment.author_name}</span>
+                                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${comment.status === 'resolved' ? 'bg-[#EAF9F6] text-[#087C72]' : 'bg-[#FFF7E8] text-[#8A6412]'}`}>
+                                        {comment.status === 'resolved' ? 'Resolved' : 'Open'}
+                                      </span>
+                                    </div>
+                                    <p className="mt-2 whitespace-pre-wrap text-[#536A84]">{comment.body}</p>
+                                  </div>
+                                ))}
+                            </div>
+                          )}
+                          <div className="mt-4 rounded-xl border border-[#CFE2ED] bg-[#F6FAFC] p-3">
+                            <div className="mb-2 flex items-center gap-2 text-xs font-bold text-[#526A88]">
+                              <MessageSquareText className="size-4" /> Comment for the consultant
+                            </div>
+                            <textarea
+                              value={commentDrafts[question.id] || ''}
+                              onChange={(event) => setCommentDrafts((current) => ({
+                                ...current,
+                                [question.id]: event.target.value,
+                              }))}
+                              rows={2}
+                              maxLength={4000}
+                              placeholder="Add feedback about this question"
+                              disabled={commentPending !== null}
+                              className="flex min-h-20 w-full resize-y rounded-md border border-[#DCE5EF] bg-white px-3 py-2 text-sm text-[#0D1F3C] outline-none transition placeholder:text-[#9AABBE] focus:border-[#1BBFB0] focus:ring-2 focus:ring-[#1BBFB0]/15 disabled:cursor-not-allowed disabled:opacity-60"
+                            />
+                            <div className="mt-2 flex justify-end">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => void submitReviewComment(question.id)}
+                                disabled={commentPending !== null || !(commentDrafts[question.id] || '').trim()}
+                                className="bg-[#1BBFB0] font-bold text-white hover:bg-[#16A99C]"
+                              >
+                                {commentPending === question.id ? <LoaderCircle className="animate-spin" /> : <Send />}
+                                Send comment
+                              </Button>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </li>
                   ))}
-                </ol>
+                  </ol>
+                </div>
               )}
             </DialogContent>
           </Dialog>
