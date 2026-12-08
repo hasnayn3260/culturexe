@@ -316,6 +316,7 @@ export default function ClientPortal() {
     ? previewOrganisation?.id || null
     : profile?.org_id
   const [screen,      setScreen]      = useState('home')
+  const [focusedNewsId, setFocusedNewsId] = useState(null)
   const [selectedSurveyId, setSelectedSurveyId] = useState(null)
   const { survey, availableSurveys, questions, respondent, existingResponse, loading, error, saveDraft, markStarted, submitResponse } = useClientSurvey(
     user?.email,
@@ -528,6 +529,21 @@ export default function ClientPortal() {
     setScreen('survey')
   }
 
+  function openHomeNotification(destination) {
+    if (destination.survey_id) setSelectedSurveyId(destination.survey_id)
+
+    if (destination.destination_type === 'my-issue') {
+      setScreen('my-issues')
+    } else if (destination.destination_type === 'my-feature-request') {
+      setScreen('my-feature-requests')
+    } else if (destination.destination_type === 'news-update') {
+      setFocusedNewsId(destination.destination_id || null)
+      setScreen('news-updates')
+    } else if (destination.destination_type === 'survey' && destination.survey_id) {
+      openSurvey(destination.survey_id)
+    }
+  }
+
   if (loading) {
     return (
       <div style={{ minHeight: '100vh', background: '#F2F7FA', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
@@ -663,6 +679,7 @@ export default function ClientPortal() {
             historicalResultsError={historicalResultsError}
             historicalThemeError={historicalThemeError}
             onViewHistoricalResults={() => setScreen('historical-results')}
+            onNotificationNavigate={openHomeNotification}
             previewMode={isReadOnlyPreview}
           />
         )}
@@ -696,6 +713,7 @@ export default function ClientPortal() {
             error={newsError}
             onView={isReadOnlyPreview ? () => {} : markNewsViewed}
             previewMode={isReadOnlyPreview}
+            initialUpdateId={focusedNewsId}
           />
         )}
 

@@ -106,11 +106,23 @@ export function useOrganisationOwnerPortal() {
     return loadAssessmentReviewComments(surveyId)
   }, [loadAssessmentReviewComments])
 
+  const replyAssessmentReviewComment = useCallback(async (
+    parentCommentId: string,
+    body: string,
+  ) => {
+    const { error } = await supabase.rpc('reply_survey_review_comment', {
+      p_parent_comment_id: parentCommentId,
+      p_body: body,
+    })
+    if (error) throw error
+  }, [])
+
   return {
     ...state,
     refresh,
     loadAssessmentQuestions,
     loadAssessmentReviewComments,
     addAssessmentReviewComment,
+    replyAssessmentReviewComment,
   }
 }

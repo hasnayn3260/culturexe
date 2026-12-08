@@ -15,6 +15,7 @@ const OWNER_SCREENS = new Set<ConsultantScreen>([
   'owner-people',
   'owner-assessments',
   'owner-analytics',
+  'news-updates',
   'my-issues',
   'my-feature-requests',
   'profile',

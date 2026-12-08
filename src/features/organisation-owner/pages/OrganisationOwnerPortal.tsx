@@ -32,6 +32,11 @@ import MyFeatureRequestsPage from '@/features/feature-requests/pages/MyFeatureRe
 import { openFeatureRequest } from '@/features/feature-requests/events'
 import ProfilePage from '@/features/profile/pages/ProfilePage'
 import SettingsPage from '@/features/profile/pages/SettingsPage'
+import { useAuth } from '@/hooks/useAuth'
+import { useClientNewsUpdates } from '@/features/news/hooks/useClientNewsUpdates'
+import ClientNewsUpdatesPage from '@/features/news/pages/ClientNewsUpdatesPage'
+import HomeNotificationFeed from '@/features/home/components/HomeNotificationFeed'
+import type { HomeFeedDestination } from '@/features/home/types'
 
 import OrganisationOwnerSidebar from '../components/OrganisationOwnerSidebar'
 import { useOrganisationOwnerPortal } from '../hooks/useOrganisationOwnerPortal'
@@ -49,6 +54,7 @@ const SCREEN_TITLES: Record<OrganisationOwnerScreen, string> = {
   'owner-people': 'People',
   'owner-assessments': 'Assessments',
   'owner-analytics': 'Analytics',
+  'news-updates': 'News & Updates',
   'my-issues': 'My Issues',
   'my-feature-requests': 'My Suggestions',
   profile: 'My Profile',
@@ -146,7 +152,9 @@ function AssessmentRow({
 }
 
 export default function OrganisationOwnerPortal() {
+  const { user } = useAuth() as { user: { id: string } | null }
   const [screen, setScreen] = useState<OrganisationOwnerScreen>('owner-overview')
+  const [focusedNewsId, setFocusedNewsId] = useState<string | null>(null)
   const [peopleSearch, setPeopleSearch] = useState('')
   const [peopleStatus, setPeopleStatus] = useState<'all' | 'active' | 'inactive'>('all')
   const [questionAssessment, setQuestionAssessment] = useState<OrganisationAssessment | null>(null)
@@ -155,6 +163,7 @@ export default function OrganisationOwnerPortal() {
   const [questionsError, setQuestionsError] = useState<string | null>(null)
   const [reviewComments, setReviewComments] = useState<SurveyReviewComment[]>([])
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({})
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
   const [commentPending, setCommentPending] = useState<string | null>(null)
   const [commentError, setCommentError] = useState<string | null>(null)
   const {
@@ -168,13 +177,21 @@ export default function OrganisationOwnerPortal() {
     loadAssessmentQuestions,
     loadAssessmentReviewComments,
     addAssessmentReviewComment,
+    replyAssessmentReviewComment,
   } = useOrganisationOwnerPortal()
+  const {
+    updates: newsUpdates,
+    loading: newsLoading,
+    error: newsError,
+    markViewed: markNewsViewed,
+  } = useClientNewsUpdates(user?.id, dashboard?.organisation_id)
 
   async function viewQuestions(assessment: OrganisationAssessment) {
     setQuestionAssessment(assessment)
     setQuestions([])
     setReviewComments([])
     setCommentDrafts({})
+    setReplyDrafts({})
     setCommentError(null)
     setQuestionsError(null)
     setQuestionsLoading(true)
@@ -223,6 +240,49 @@ export default function OrganisationOwnerPortal() {
     } finally {
       setCommentPending(null)
     }
+  }
+
+  async function submitReviewReply(commentId: string) {
+    if (!questionAssessment || commentPending) return
+    const body = (replyDrafts[commentId] || '').trim()
+    if (!body) return
+    setCommentPending(commentId)
+    setCommentError(null)
+    try {
+      await replyAssessmentReviewComment(commentId, body)
+      const comments = await loadAssessmentReviewComments(questionAssessment.id)
+      setReviewComments(comments)
+      setReplyDrafts((current) => ({ ...current, [commentId]: '' }))
+    } catch (caughtError) {
+      setCommentError(caughtError instanceof Error ? caughtError.message : 'The reply could not be sent.')
+    } finally {
+      setCommentPending(null)
+    }
+  }
+
+  function openHomeNotification(destination: HomeFeedDestination) {
+    if (destination.destination_type === 'my-issue') {
+      setScreen('my-issues')
+      return
+    }
+    if (destination.destination_type === 'my-feature-request') {
+      setScreen('my-feature-requests')
+      return
+    }
+    if (destination.destination_type === 'news-update') {
+      setFocusedNewsId(destination.destination_id)
+      setScreen('news-updates')
+      return
+    }
+
+    const assessment = destination.survey_id
+      ? assessments.find((item) => item.id === destination.survey_id)
+      : null
+    if (destination.destination_type === 'review-comment' && assessment) {
+      void viewQuestions(assessment)
+      return
+    }
+    if (destination.destination_type === 'survey') setScreen('owner-assessments')
   }
 
   const filteredPeople = useMemo(() => {
@@ -309,6 +369,8 @@ export default function OrganisationOwnerPortal() {
                     ))}
                 </div>
 
+                <HomeNotificationFeed onNavigate={openHomeNotification} />
+
                 <div className="grid gap-5 xl:grid-cols-[1fr_1.4fr]">
                   <Card className="border-[#DCE5EF] shadow-none"><CardContent className="p-6"><h3 className="text-lg font-extrabold text-[#0D1F3C]">Participation</h3><p className="mt-1 text-sm text-[#7A8DA5]">Aggregate assignment progress across current assessments.</p><div className="mt-6 grid grid-cols-3 gap-3 text-center"><div className="rounded-xl bg-[#F5F8FB] p-4"><div className="text-xl font-extrabold text-[#0D1F3C]">{number(dashboard?.total_assignments)}</div><div className="mt-1 text-xs text-[#8295AC]">Assigned</div></div><div className="rounded-xl bg-[#F5F8FB] p-4"><div className="text-xl font-extrabold text-[#2479AF]">{number(dashboard?.started_assignments)}</div><div className="mt-1 text-xs text-[#8295AC]">Started</div></div><div className="rounded-xl bg-[#F5F8FB] p-4"><div className="text-xl font-extrabold text-[#087C72]">{number(dashboard?.completed_assignments)}</div><div className="mt-1 text-xs text-[#8295AC]">Completed</div></div></div></CardContent></Card>
                   <Card className="border-[#DCE5EF] shadow-none"><CardContent className="p-0"><div className="flex items-center justify-between border-b border-[#E8EDF3] px-5 py-4"><div><h3 className="font-extrabold text-[#0D1F3C]">Recent assessments</h3><p className="mt-1 text-sm text-[#7A8DA5]">Organisation-level progress only.</p></div><Button variant="outline" size="sm" onClick={() => setScreen('owner-assessments')}>View all</Button></div>{assessments.length === 0 ? <div className="p-5"><EmptyState>No assessments are available for this organisation.</EmptyState></div> : assessments.slice(0, 3).map((assessment) => <AssessmentRow key={assessment.id} assessment={assessment} />)}</CardContent></Card>
@@ -376,6 +438,15 @@ export default function OrganisationOwnerPortal() {
               </>
             )}
 
+            {screen === 'news-updates' && (
+              <ClientNewsUpdatesPage
+                updates={newsUpdates}
+                loading={newsLoading}
+                error={newsError}
+                onView={markNewsViewed}
+                initialUpdateId={focusedNewsId}
+              />
+            )}
             {screen === 'my-issues' && <MyIssuesPage />}
             {screen === 'my-feature-requests' && <MyFeatureRequestsPage />}
             {screen === 'profile' && <ProfilePage organisationName={dashboard?.organisation_name} />}
@@ -424,11 +495,13 @@ export default function OrganisationOwnerPortal() {
                             {question.dimension && <span className="rounded-full bg-[#F2F5F8] px-2 py-1">{question.dimension}</span>}
                           </div>
                           {question.hint && <p className="mt-2 text-sm text-[#70839D]">{question.hint}</p>}
-                          {reviewComments.filter((comment) => comment.question_id === question.id).length > 0 && (
+                          {reviewComments.filter((comment) => comment.question_id === question.id && !comment.parent_comment_id).length > 0 && (
                             <div className="mt-4 space-y-2">
                               {reviewComments
-                                .filter((comment) => comment.question_id === question.id)
-                                .map((comment) => (
+                                .filter((comment) => comment.question_id === question.id && !comment.parent_comment_id)
+                                .map((comment) => {
+                                  const replies = reviewComments.filter((reply) => reply.parent_comment_id === comment.id)
+                                  return (
                                   <div key={comment.id} className="rounded-xl border border-[#DCE5EF] bg-[#F8FAFC] p-3 text-sm">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                       <span className="font-semibold text-[#314966]">{comment.author_name}</span>
@@ -437,8 +510,40 @@ export default function OrganisationOwnerPortal() {
                                       </span>
                                     </div>
                                     <p className="mt-2 whitespace-pre-wrap text-[#536A84]">{comment.body}</p>
+                                    {replies.length > 0 && (
+                                      <div className="mt-3 space-y-2 border-l-2 border-[#BDE6E1] pl-3">
+                                        {replies.map((reply) => (
+                                          <div key={reply.id} className="rounded-lg bg-white p-3">
+                                            <div className="text-xs font-bold text-[#314966]">{reply.author_name}</div>
+                                            <p className="mt-1 whitespace-pre-wrap text-[#536A84]">{reply.body}</p>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                    {comment.status !== 'resolved' && (
+                                      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                                        <textarea
+                                          rows={2}
+                                          maxLength={4000}
+                                          value={replyDrafts[comment.id] || ''}
+                                          onChange={(event) => setReplyDrafts((current) => ({ ...current, [comment.id]: event.target.value }))}
+                                          placeholder="Reply to the consultant"
+                                          className="min-h-16 flex-1 resize-y rounded-lg border border-[#DCE5EF] bg-white px-3 py-2 text-sm outline-none focus:border-[#1BBFB0]"
+                                        />
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          className="self-end bg-[#1BBFB0] text-white hover:bg-[#16A99C]"
+                                          disabled={commentPending !== null || !(replyDrafts[comment.id] || '').trim()}
+                                          onClick={() => void submitReviewReply(comment.id)}
+                                        >
+                                          {commentPending === comment.id ? <LoaderCircle className="animate-spin" /> : <Send />}
+                                          Reply
+                                        </Button>
+                                      </div>
+                                    )}
                                   </div>
-                                ))}
+                                )})}
                             </div>
                           )}
                           <div className="mt-4 rounded-xl border border-[#CFE2ED] bg-[#F6FAFC] p-3">

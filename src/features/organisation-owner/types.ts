@@ -52,6 +52,7 @@ export type OrganisationAssessmentQuestion = {
 
 export type SurveyReviewComment = {
   id: string
+  parent_comment_id: string | null
   survey_id: string
   question_id: string
   body: string
@@ -78,6 +79,7 @@ export type OrganisationOwnerScreen =
   | 'owner-people'
   | 'owner-assessments'
   | 'owner-analytics'
+  | 'news-updates'
   | 'my-issues'
   | 'my-feature-requests'
   | 'profile'

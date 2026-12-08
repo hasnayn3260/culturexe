@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **205 frontend source files**, **26 server TypeScript files**, **45 database migrations**, and **31 SQL validators**.
+The repository currently contains **209 frontend source files**, **26 server TypeScript files**, **47 database migrations**, and **31 SQL validators**.
 
 ## Technology Stack
 
@@ -120,6 +120,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `bug-reporting` | 11 | 2 | 2 | 2 | 1 |
 | `client` | 12 | 5 | 3 | 4 | 0 |
 | `feature-requests` | 8 | 2 | 1 | 2 | 1 |
+| `home` | 4 | 1 | 1 | 1 | 0 |
 | `impersonation` | 3 | 0 | 0 | 0 | 0 |
 | `mfa` | 3 | 0 | 2 | 0 | 1 |
 | `navigation` | 2 | 0 | 2 | 0 | 0 |
@@ -137,13 +138,16 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 flowchart LR
   client --> bug_reporting
   client --> feature_requests
+  client --> home
   client --> navigation
   client --> news
   client --> profile
   client --> survey
   organisation_owner --> bug_reporting
   organisation_owner --> feature_requests
+  organisation_owner --> home
   organisation_owner --> navigation
+  organisation_owner --> news
   organisation_owner --> profile
   profile --> mfa
   profile --> users
@@ -199,7 +203,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 
 ## Database and Row-Level Security
 
-The migration history defines **24 detected application tables**, **24 RLS-enabled tables**, and **55 named policies**.
+The migration history defines **25 detected application tables**, **25 RLS-enabled tables**, and **55 named policies**.
 
 | Table | RLS enabled | Detected policies |
 | --- | --- | --- |
@@ -210,6 +214,7 @@ The migration history defines **24 detected application tables**, **24 RLS-enabl
 | `feature_request_attachments` | Yes | 1 |
 | `feature_request_events` | Yes | 1 |
 | `feature_requests` | Yes | 1 |
+| `home_notification_reads` | Yes | 0 |
 | `impersonation_sessions` | Yes | 0 |
 | `news_update_organisations` | Yes | 3 |
 | `news_update_views` | Yes | 5 |
@@ -257,6 +262,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.list_impersonation_audit`
 - `public.list_my_auth_sessions`
 - `public.list_my_culture_score_history`
+- `public.list_my_home_feed`
 - `public.list_my_organisation_assessment_questions`
 - `public.list_my_organisation_assessments`
 - `public.list_my_organisation_dimension_scores`
@@ -265,10 +271,13 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.list_organisation_culture_score_history`
 - `public.list_survey_engagement_funnel`
 - `public.list_survey_review_comments`
+- `public.mark_all_home_notifications_read`
+- `public.mark_home_notification_read`
 - `public.record_survey_access`
 - `public.record_survey_email_event`
 - `public.record_survey_email_message`
 - `public.register_open_respondent`
+- `public.reply_survey_review_comment`
 - `public.require_my_organisation_owner_scope`
 - `public.revoke_my_auth_session`
 - `public.save_news_update`
@@ -339,6 +348,8 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 | `20261207113500` | Validate Email Mfa Request Role Grants | `supabase/migrations/20261207113500_validate_email_mfa_request_role_grants.sql` |
 | `20261207114000` | Organisation Survey Review Comments | `supabase/migrations/20261207114000_organisation_survey_review_comments.sql` |
 | `20261207115000` | Validate Organisation Survey Review Comments | `supabase/migrations/20261207115000_validate_organisation_survey_review_comments.sql` |
+| `20261208100000` | Threaded Review And Home Feed | `supabase/migrations/20261208100000_threaded_review_and_home_feed.sql` |
+| `20261208101000` | Validate Threaded Review And Home Feed | `supabase/migrations/20261208101000_validate_threaded_review_and_home_feed.sql` |
 
 ## Email and Webhook Surfaces
 
@@ -490,13 +501,13 @@ The repository contains **41 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 205 |
-| Feature modules | 15 |
+| Frontend source files | 209 |
+| Feature modules | 16 |
 | Server TypeScript files | 26 |
-| Supabase migrations | 45 |
+| Supabase migrations | 47 |
 | Supabase validators | 31 |
-| Database tables detected | 24 |
-| Database functions detected | 46 |
+| Database tables detected | 25 |
+| Database functions detected | 50 |
 | Database triggers detected | 6 |
 | Environment keys detected | 42 |
 | Error codes detected | 24 |

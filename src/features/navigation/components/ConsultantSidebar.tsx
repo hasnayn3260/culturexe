@@ -91,6 +91,7 @@ const NAVIGATION_GROUPS = [
     label: 'Consultant Dashboard',
     icon: Blocks,
     items: [
+      { key: 'home', label: 'Home', icon: LayoutDashboard },
       { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     ],
   },
@@ -183,7 +184,7 @@ const ORGANISATION_OWNER_NAVIGATION_GROUPS = [
     label: 'Organisation Portal',
     icon: Blocks,
     items: [
-      { key: 'owner-overview', label: 'Overview', icon: LayoutDashboard },
+      { key: 'owner-overview', label: 'Home', icon: LayoutDashboard },
     ],
   },
   {
@@ -194,6 +195,14 @@ const ORGANISATION_OWNER_NAVIGATION_GROUPS = [
       { key: 'owner-people', label: 'People', icon: UsersRound },
       { key: 'owner-assessments', label: 'Assessments', icon: ClipboardList },
       { key: 'owner-analytics', label: 'Analytics', icon: BarChart3 },
+    ],
+  },
+  {
+    key: 'owner-communications',
+    label: 'Communications',
+    icon: Newspaper,
+    items: [
+      { key: 'news-updates', label: 'News & Updates', icon: Newspaper },
     ],
   },
   {

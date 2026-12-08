@@ -90,6 +90,7 @@ export type SurveyResponse = {
 
 export type SurveyReviewComment = {
   id: string
+  parent_comment_id: string | null
   survey_id: string
   question_id: string
   body: string
@@ -359,6 +360,16 @@ export function useSurveyDetails(surveyId?: string | null) {
       { p_comment_id: commentId, p_resolved: resolved },
     )
     if (resolveError) throw resolveError
+    await refetch({ silent: true })
+  }, [refetch, requireSurveyId])
+
+  const replyReviewComment = useCallback(async (commentId: string, body: string) => {
+    requireSurveyId()
+    const { error: replyError } = await supabase.rpc('reply_survey_review_comment', {
+      p_parent_comment_id: commentId,
+      p_body: body,
+    })
+    if (replyError) throw replyError
     await refetch({ silent: true })
   }, [refetch, requireSurveyId])
 
@@ -656,6 +667,7 @@ export function useSurveyDetails(surveyId?: string | null) {
     deleteAllQuestions,
     moveQuestion,
     setReviewCommentResolved,
+    replyReviewComment,
     addRespondents,
     listOrganisationUsers,
     addOrganisationUsers,

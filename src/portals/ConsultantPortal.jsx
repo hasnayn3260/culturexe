@@ -30,6 +30,7 @@ import { openBugReport } from '../features/bug-reporting/events'
 import FeatureRequestsPage from '../features/feature-requests/pages/FeatureRequestsPage'
 import MyFeatureRequestsPage from '../features/feature-requests/pages/MyFeatureRequestsPage'
 import { openFeatureRequest } from '../features/feature-requests/events'
+import ConsultantHomePage from '../features/home/pages/ConsultantHomePage'
 import ResultThemeManager from '../features/client/components/ResultThemeManager'
 import PercentageBar from '../features/analytics/components/PercentageBar'
 import ScoreBar from '../features/analytics/components/ScoreBar'
@@ -918,7 +919,7 @@ export default function ConsultantPortal() {
   const respondentIds = new Set(respondents.map(respondent => respondent.id))
   const responses    = rawResponses.filter(response => respondentIds.has(response.respondent_id))
 
-  const [screen, setScreen] = useState('dashboard')
+  const [screen, setScreen] = useState('home')
   const [dashboardTab, setDashboardTab] = useState('overview')
   const [surveyUserSort, setSurveyUserSort] = useState({
     key: 'firstName',
@@ -989,6 +990,27 @@ export default function ConsultantPortal() {
     setSurveyScope(nextSurveyScope)
     setAnalysisGroupField('')
     setAnalysisGroupValue('')
+  }
+
+  function handleHomeNavigate(destination) {
+    if (destination.organisation_id) setOrganisationScope(destination.organisation_id)
+    if (destination.survey_id) setSurveyScope(destination.survey_id)
+
+    if (destination.destination_type === 'review-comment') {
+      const url = new URL(window.location.href)
+      url.searchParams.set('surveyId', destination.survey_id)
+      url.searchParams.set('surveyTab', 'builder')
+      if (destination.question_id) url.searchParams.set('questionId', destination.question_id)
+      window.history.replaceState(window.history.state, '', url)
+      setScreen('survey')
+      return
+    }
+    if (destination.destination_type === 'reported-issue') return changeScreen('issues')
+    if (destination.destination_type === 'my-issue') return changeScreen('my-issues')
+    if (destination.destination_type === 'feature-request') return changeScreen('feature-requests')
+    if (destination.destination_type === 'my-feature-request') return changeScreen('my-feature-requests')
+    if (destination.destination_type === 'news-update') return changeScreen('news-updates')
+    if (destination.destination_type === 'survey') return changeScreen('survey')
   }
 
 
@@ -2695,7 +2717,7 @@ export default function ConsultantPortal() {
         <div className="consultant-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
-            <div className="page-title">{{ dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', 'my-issues': 'My Issues', issues: 'Reported Issues', 'my-feature-requests': 'My Suggestions', 'feature-requests': 'Feature Suggestions', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
+            <div className="page-title">{{ home: 'Home', dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', 'my-issues': 'My Issues', issues: 'Reported Issues', 'my-feature-requests': 'My Suggestions', 'feature-requests': 'Feature Suggestions', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
           </div>
           <div className="topbar-right">
             {!['profile', 'settings', 'feature-requests', 'my-feature-requests'].includes(screen) && <>
@@ -2760,7 +2782,14 @@ export default function ConsultantPortal() {
           </div>
         </div>
 
-        <div className={`consultant-content ${screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'issues' || screen === 'feature-requests' || screen === 'survey' || screen === 'survey-templates' || screen === 'analytics' || screen === 'dashboard' ? 'p-0!' : ''}`}>
+        <div className={`consultant-content ${screen === 'home' || screen === 'clients' || screen === 'organisations' || screen === 'news-updates' || screen === 'issues' || screen === 'feature-requests' || screen === 'survey' || screen === 'survey-templates' || screen === 'analytics' || screen === 'dashboard' ? 'p-0!' : ''}`}>
+
+          {screen === 'home' && (
+            <ConsultantHomePage
+              displayName={displayName}
+              onNavigate={handleHomeNavigate}
+            />
+          )}
 
           {/* ════════ DASHBOARD ════════ */}
           {screen === 'dashboard' && (

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bell, CalendarDays, ChevronRight, Newspaper } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
@@ -19,6 +19,7 @@ type ClientNewsUpdatesPageProps = {
   error: string | null
   onView: (id: string) => Promise<void> | void
   previewMode?: boolean
+  initialUpdateId?: string | null
 }
 
 function formatPublished(value: string | null) {
@@ -35,8 +36,19 @@ export default function ClientNewsUpdatesPage({
   error,
   onView,
   previewMode = false,
+  initialUpdateId = null,
 }: ClientNewsUpdatesPageProps) {
   const [selected, setSelected] = useState<NewsUpdate | null>(null)
+  const openedFromNotificationRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!initialUpdateId || openedFromNotificationRef.current === initialUpdateId) return
+    const update = updates.find((item) => item.id === initialUpdateId)
+    if (!update) return
+    openedFromNotificationRef.current = initialUpdateId
+    setSelected(update)
+    if (!previewMode && !update.viewedAt) void onView(update.id)
+  }, [initialUpdateId, onView, previewMode, updates])
 
   function openUpdate(update: NewsUpdate) {
     setSelected(update)

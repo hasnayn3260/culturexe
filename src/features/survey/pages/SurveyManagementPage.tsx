@@ -249,6 +249,7 @@ export default function SurveyManagementPage() {
                 onMoveQuestion={details.moveQuestion}
                 reviewComments={details.reviewComments}
                 onSetReviewCommentResolved={details.setReviewCommentResolved}
+                onReplyReviewComment={details.replyReviewComment}
               />
             ) : activeTab === 'controls' ? (
               <div className="space-y-5">

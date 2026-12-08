@@ -4,6 +4,8 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, Bell, CalendarClock, CheckCir
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import ClientHistoricalOverview from '@/features/client/components/ClientHistoricalOverview'
+import HomeNotificationFeed from '@/features/home/components/HomeNotificationFeed'
+import type { HomeFeedDestination } from '@/features/home/types'
 import { getEffectiveSurveyStatus } from '@/features/survey/utils/surveyStatus'
 import type { ClientCultureScore } from '@/features/client/hooks/useClientCultureScoreHistory'
 import type { ClientDimensionResult, ClientThemeSummary } from '@/features/client/hooks/useClientHistoricalResults'
@@ -32,6 +34,7 @@ type ClientHomePageProps = {
   historicalResultsError: string | null
   historicalThemeError: string | null
   onViewHistoricalResults: () => void
+  onNotificationNavigate: (destination: HomeFeedDestination) => void
   previewMode?: boolean
 }
 
@@ -70,6 +73,7 @@ export default function ClientHomePage({
   historicalResultsError,
   historicalThemeError,
   onViewHistoricalResults,
+  onNotificationNavigate,
   previewMode = false,
 }: ClientHomePageProps) {
   const [now, setNow] = useState(() => Date.now())
@@ -146,6 +150,8 @@ export default function ClientHomePage({
           </CardContent>
         </Card>
       </section>
+
+      {!previewMode && <HomeNotificationFeed onNavigate={onNotificationNavigate} />}
 
       <ClientHistoricalOverview
         dimensions={historicalDimensions}

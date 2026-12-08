@@ -72,6 +72,10 @@ type SurveyBuilderWorkspaceProps = {
     commentId: string,
     resolved: boolean,
   ) => Promise<unknown> | unknown
+  onReplyReviewComment?: (
+    commentId: string,
+    body: string,
+  ) => Promise<unknown> | unknown
 }
 
 type PendingAction =
@@ -164,6 +168,7 @@ export default function SurveyBuilderWorkspace({
   onMoveQuestion,
   reviewComments = [],
   onSetReviewCommentResolved,
+  onReplyReviewComment,
 }: SurveyBuilderWorkspaceProps) {
   const [addingQuestion, setAddingQuestion] = useState(false)
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
@@ -171,6 +176,7 @@ export default function SurveyBuilderWorkspace({
   const [pending, setPending] = useState<PendingAction | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reviewPending, setReviewPending] = useState<string | null>(null)
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
 
   const orderedQuestions = useMemo(
     () => [...questions].sort((first, second) =>
@@ -190,6 +196,21 @@ export default function SurveyBuilderWorkspace({
     setError(null)
     try {
       await onSetReviewCommentResolved(commentId, resolved)
+    } catch (caughtError) {
+      setError(messageFrom(caughtError))
+    } finally {
+      setReviewPending(null)
+    }
+  }
+
+  async function replyToReviewComment(commentId: string) {
+    const body = (replyDrafts[commentId] || '').trim()
+    if (!body || !onReplyReviewComment || reviewPending) return
+    setReviewPending(commentId)
+    setError(null)
+    try {
+      await onReplyReviewComment(commentId, body)
+      setReplyDrafts((current) => ({ ...current, [commentId]: '' }))
     } catch (caughtError) {
       setError(messageFrom(caughtError))
     } finally {
@@ -399,7 +420,7 @@ export default function SurveyBuilderWorkspace({
             const optionSummary = questionOptionSummary(question)
             const questionPending = pending?.questionId === question.id
             const questionComments = reviewComments.filter(
-              (comment) => comment.question_id === question.id,
+              (comment) => comment.question_id === question.id && !comment.parent_comment_id,
             )
 
             return (
@@ -521,7 +542,9 @@ export default function SurveyBuilderWorkspace({
                     <div className="flex items-center gap-2 text-xs font-bold tracking-[0.08em] text-[#526A88] uppercase">
                       <MessageSquareText className="size-4" /> Organisation review
                     </div>
-                    {questionComments.map((comment) => (
+                    {questionComments.map((comment) => {
+                      const replies = reviewComments.filter((reply) => reply.parent_comment_id === comment.id)
+                      return (
                       <div key={comment.id} className="rounded-xl border border-[#DFE6EE] bg-white p-3">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0 flex-1">
@@ -553,8 +576,40 @@ export default function SurveyBuilderWorkspace({
                             </Button>
                           )}
                         </div>
+                        {replies.length > 0 && (
+                          <div className="mt-3 space-y-2 border-l-2 border-[#BDE6E1] pl-3">
+                            {replies.map((reply) => (
+                              <div key={reply.id} className="rounded-lg bg-[#F3F8FA] p-3">
+                                <div className="text-xs font-bold text-[#314966]">{reply.author_name}</div>
+                                <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-[#536A84]">{reply.body}</p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        {onReplyReviewComment && comment.status !== 'resolved' && (
+                          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                            <textarea
+                              rows={2}
+                              maxLength={4000}
+                              value={replyDrafts[comment.id] || ''}
+                              onChange={(event) => setReplyDrafts((current) => ({ ...current, [comment.id]: event.target.value }))}
+                              placeholder="Reply to the organisation"
+                              className="min-h-16 flex-1 resize-y rounded-lg border border-[#DCE5EF] px-3 py-2 text-sm outline-none focus:border-[#1BBFB0]"
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="self-end bg-[#1BBFB0] text-white hover:bg-[#16A99C]"
+                              disabled={reviewPending !== null || !(replyDrafts[comment.id] || '').trim()}
+                              onClick={() => void replyToReviewComment(comment.id)}
+                            >
+                              {reviewPending === comment.id ? <LoaderCircle className="animate-spin" /> : <MessageSquareText />}
+                              Reply
+                            </Button>
+                          </div>
+                        )}
                       </div>
-                    ))}
+                    )})}
                   </div>
                 )}
 
