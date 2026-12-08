@@ -10,8 +10,10 @@
 ## Product scope exclusions
 
 - Do not build CXW-25, Project Planning & Strategy Management, in CultureXe.
-- Project planning and strategy management already belong to another product. Implementing the same capability in CultureXe would duplicate product functionality and development effort.
+- Project planning and strategy management belong with StratXe and will be handled there later. Implementing the same capability independently in CultureXe would duplicate product functionality and development effort.
 - Treat CXW-25 as out of scope when planning or recommending the next CultureXe work item unless the user explicitly reverses this decision.
+- Defer CXW-4, the CultureXe chatbot, until the StratXe chatbot has been completed. The StratXe implementation should establish the reusable behaviour and boundaries before CultureXe receives its version.
+- Do not recommend or start CXW-4 as current CultureXe work unless the user explicitly brings it forward after the StratXe chatbot is complete.
 
 ## CXW-29 super-admin impersonation — 3 December 2026
 

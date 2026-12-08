@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **209 frontend source files**, **26 server TypeScript files**, **47 database migrations**, and **31 SQL validators**.
+The repository currently contains **209 frontend source files**, **27 server TypeScript files**, **49 database migrations**, and **31 SQL validators**.
 
 ## Technology Stack
 
@@ -176,6 +176,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 | `/api/errors` | Handler-defined | `api/errors.ts` |
 | `/api/feature-requests` | `POST`, `GET`, `PATCH` | `api/feature-requests/index.ts` |
 | `/api/impersonation` | `POST`, `GET`, `DELETE` | `api/impersonation/index.ts` |
+| `/api/organisations/errors` | Handler-defined | `api/organisations/errors.ts` |
 | `/api/organisations` | Handler-defined | `api/organisations/index.ts` |
 | `/api/organisations/model` | Handler-defined | `api/organisations/model.ts` |
 | `/api/survey-templates` | Handler-defined | `api/survey-templates/index.ts` |
@@ -350,6 +351,8 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 | `20261207115000` | Validate Organisation Survey Review Comments | `supabase/migrations/20261207115000_validate_organisation_survey_review_comments.sql` |
 | `20261208100000` | Threaded Review And Home Feed | `supabase/migrations/20261208100000_threaded_review_and_home_feed.sql` |
 | `20261208101000` | Validate Threaded Review And Home Feed | `supabase/migrations/20261208101000_validate_threaded_review_and_home_feed.sql` |
+| `20261208102000` | Superadmin News Read Receipts | `supabase/migrations/20261208102000_superadmin_news_read_receipts.sql` |
+| `20261208103000` | Validate Superadmin News Read Receipts | `supabase/migrations/20261208103000_validate_superadmin_news_read_receipts.sql` |
 
 ## Email and Webhook Surfaces
 
@@ -368,7 +371,7 @@ Email engagement events are received through the Postmark webhook endpoint and s
 
 ## Error Handling
 
-The shared error catalogue currently defines **24 detected application error codes**:
+The shared error catalogue currently defines **25 detected application error codes**:
 
 - `CX008`
 - `CXE-AUTH-001`
@@ -381,6 +384,7 @@ The shared error catalogue currently defines **24 detected application error cod
 - `CXE-DATA-004`
 - `CXE-DATA-005`
 - `CXE-DATA-006`
+- `CXE-DATA-007`
 - `CXE-EMAIL-001`
 - `CXE-FE-001`
 - `CXE-FE-002`
@@ -446,11 +450,12 @@ Only environment-variable names are documented. Values and secrets are never rea
 
 ## Tests and Database Validators
 
-The repository contains **41 detected automated test or validator files**.
+The repository contains **42 detected automated test or validator files**.
 
 ### Application tests
 
 - `api/errors.test.ts`
+- `api/organisations/errors.test.ts`
 - `api/surveys/filePolicy.test.ts`
 - `api/surveys/invitationPolicy.test.ts`
 - `api/surveys/reminderPolicy.test.ts`
@@ -503,14 +508,14 @@ The repository contains **41 detected automated test or validator files**.
 | --- | --- |
 | Frontend source files | 209 |
 | Feature modules | 16 |
-| Server TypeScript files | 26 |
-| Supabase migrations | 47 |
+| Server TypeScript files | 27 |
+| Supabase migrations | 49 |
 | Supabase validators | 31 |
 | Database tables detected | 25 |
 | Database functions detected | 50 |
 | Database triggers detected | 6 |
 | Environment keys detected | 42 |
-| Error codes detected | 24 |
+| Error codes detected | 25 |
 
 ---
 

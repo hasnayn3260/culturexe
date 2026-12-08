@@ -23,6 +23,64 @@ COMMENT ON SCHEMA "public" IS 'standard public schema';
 
 
 
+CREATE OR REPLACE FUNCTION "public"."add_survey_review_comment"("p_survey_id" "uuid", "p_question_id" "uuid", "p_body" "text") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_role text;
+  v_organisation_id uuid;
+  v_comment_id uuid;
+  v_body text := btrim(coalesce(p_body, ''));
+begin
+  if auth.role() <> 'authenticated' or auth.uid() is null then
+    raise exception using errcode = 'P0001', message = 'CX001: Authentication is required.';
+  end if;
+  if char_length(v_body) < 1 or char_length(v_body) > 4000 then
+    raise exception using errcode = 'P0001', message = 'CX004: Enter a review comment between 1 and 4,000 characters.';
+  end if;
+
+  select profile.role, profile.org_id
+  into v_role, v_organisation_id
+  from public.profiles as profile
+  where profile.id = auth.uid()
+    and profile.active is not false;
+
+  if v_role = 'organisation_owner' then
+    v_organisation_id := public.require_my_organisation_owner_scope();
+    if not exists (
+      select 1 from public.survey as survey_record
+      where survey_record.id = p_survey_id
+        and survey_record.org_id = v_organisation_id
+        and survey_record.archived_at is null
+    ) then
+      raise exception using errcode = 'P0001', message = 'CX004: This assessment is not available to your organisation.';
+    end if;
+  elsif coalesce(v_role, '') not in ('consultant', 'admin', 'superadmin', 'super_admin') then
+    raise exception using errcode = 'P0001', message = 'CX003: Survey review access is not available for this account.';
+  end if;
+
+  if not exists (
+    select 1 from public.survey_questions as question
+    where question.id = p_question_id and question.survey_id = p_survey_id
+  ) then
+    raise exception using errcode = 'P0001', message = 'CX004: The selected question does not belong to this assessment.';
+  end if;
+
+  insert into public.survey_review_comments (
+    survey_id, question_id, author_profile_id, body
+  ) values (
+    p_survey_id, p_question_id, auth.uid(), v_body
+  ) returning id into v_comment_id;
+
+  return v_comment_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."add_survey_review_comment"("p_survey_id" "uuid", "p_question_id" "uuid", "p_body" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."can_manage_result_themes"() RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -51,10 +109,19 @@ CREATE OR REPLACE FUNCTION "public"."can_read_news_update"("p_news_update_id" "u
     where update_record.id = p_news_update_id
       and update_record.published
       and update_record.published_at <= now()
-      and target.organisation_id = (
-        select profile.org_id
-        from public.profiles as profile
-        where profile.id = auth.uid()
+      and (
+        target.organisation_id = (
+          select profile.org_id
+          from public.profiles as profile
+          where profile.id = auth.uid()
+        )
+        or exists (
+          select 1
+          from public.profiles as profile
+          where profile.id = auth.uid()
+            and profile.role in ('superadmin', 'super_admin')
+            and coalesce(profile.active, true)
+        )
       )
   );
 $$;
@@ -82,6 +149,95 @@ $$;
 
 
 ALTER FUNCTION "public"."can_read_survey_engagement"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."client_email_mfa_verified"() RETURNS boolean
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_role text;
+  v_session_id uuid;
+begin
+  if auth.role() <> 'authenticated' then
+    return true;
+  end if;
+
+  select profile.role
+  into v_role
+  from public.profiles as profile
+  where profile.id = auth.uid();
+
+  if v_role not in ('client', 'organisation_owner') then
+    return true;
+  end if;
+
+  begin
+    v_session_id := nullif(auth.jwt() ->> 'session_id', '')::uuid;
+  exception when invalid_text_representation then
+    return false;
+  end;
+
+  if v_session_id is null then
+    return false;
+  end if;
+
+  return exists (
+    select 1
+    from public.client_email_mfa_sessions as mfa
+    where mfa.user_id = auth.uid()
+      and mfa.auth_session_id = v_session_id
+      and mfa.verified_at is not null
+      and mfa.verification_expires_at > now()
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "public"."client_email_mfa_verified"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."enforce_client_email_mfa"() RETURNS "void"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_role text;
+  v_must_change_password boolean;
+  v_path text := current_setting('request.path', true);
+  v_method text := upper(coalesce(current_setting('request.method', true), ''));
+begin
+  if auth.role() <> 'authenticated' then
+    return;
+  end if;
+
+  select profile.role, coalesce(profile.must_change_password, false)
+  into v_role, v_must_change_password
+  from public.profiles as profile
+  where profile.id = auth.uid();
+
+  if v_role not in ('client', 'organisation_owner') then
+    return;
+  end if;
+
+  if v_method = 'GET' and v_path = '/profiles' then
+    return;
+  end if;
+
+  if v_method = 'PATCH' and v_path = '/profiles' and v_must_change_password then
+    return;
+  end if;
+
+  if not public.client_email_mfa_verified() then
+    raise exception using
+      errcode = 'P0001',
+      message = 'CX008: Email verification is required for this session.';
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."enforce_client_email_mfa"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."enforce_profile_privilege_lock"() RETURNS "trigger"
@@ -206,6 +362,96 @@ $$;
 
 
 ALTER FUNCTION "public"."get_my_org"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."get_my_organisation_owner_dashboard"() RETURNS TABLE("organisation_id" "uuid", "organisation_name" "text", "total_people" bigint, "active_people" bigint, "total_assessments" bigint, "live_assessments" bigint, "scheduled_assessments" bigint, "closed_assessments" bigint, "total_assignments" bigint, "started_assignments" bigint, "completed_assignments" bigint, "completion_rate" numeric)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_organisation_id uuid := public.require_my_organisation_owner_scope();
+begin
+  return query
+  with people as (
+    select
+      count(*) filter (where profile.role <> 'superadmin')::bigint as total_people,
+      count(*) filter (
+        where profile.role <> 'superadmin'
+          and profile.active is not false
+      )::bigint as active_people
+    from public.profiles as profile
+    where profile.org_id = v_organisation_id
+  ),
+  assessments as (
+    select
+      count(*)::bigint as total_assessments,
+      count(*) filter (
+        where survey_record.status = 'live'
+          or (
+            survey_record.live_start is not null
+            and survey_record.live_start <= now()
+            and (survey_record.live_end is null or survey_record.live_end > now())
+          )
+      )::bigint as live_assessments,
+      count(*) filter (
+        where survey_record.status = 'scheduled'
+          or (survey_record.live_start is not null and survey_record.live_start > now())
+      )::bigint as scheduled_assessments,
+      count(*) filter (
+        where survey_record.status = 'closed'
+          or (survey_record.live_end is not null and survey_record.live_end <= now())
+      )::bigint as closed_assessments
+    from public.survey as survey_record
+    where survey_record.org_id = v_organisation_id
+      and survey_record.archived_at is null
+  ),
+  participation as (
+    select
+      count(respondent.id)::bigint as total_assignments,
+      count(respondent.id) filter (
+        where respondent.started_at is not null
+          or respondent.submitted_at is not null
+      )::bigint as started_assignments,
+      count(respondent.id) filter (
+        where respondent.submitted_at is not null
+      )::bigint as completed_assignments
+    from public.survey as survey_record
+    left join public.survey_respondents as respondent
+      on respondent.survey_id = survey_record.id
+    where survey_record.org_id = v_organisation_id
+      and survey_record.archived_at is null
+  )
+  select
+    organisation.id,
+    organisation.name,
+    people.total_people,
+    people.active_people,
+    assessments.total_assessments,
+    assessments.live_assessments,
+    assessments.scheduled_assessments,
+    assessments.closed_assessments,
+    participation.total_assignments,
+    participation.started_assignments,
+    participation.completed_assignments,
+    case
+      when participation.total_assignments = 0 then 0::numeric
+      else round(
+        participation.completed_assignments::numeric
+        * 100
+        / participation.total_assignments::numeric,
+        1
+      )
+    end
+  from public.organisations as organisation
+  cross join people
+  cross join assessments
+  cross join participation
+  where organisation.id = v_organisation_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."get_my_organisation_owner_dashboard"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."get_my_role"() RETURNS "text"
@@ -591,6 +837,78 @@ COMMENT ON FUNCTION "public"."list_client_theme_summaries"("p_organisation_id" "
 
 
 
+CREATE OR REPLACE FUNCTION "public"."list_impersonation_audit"("p_limit" integer DEFAULT 100) RETURNS TABLE("id" "uuid", "impersonator_id" "uuid", "impersonator_name" "text", "impersonator_email" "text", "target_user_id" "uuid", "target_name" "text", "target_email" "text", "started_at" timestamp with time zone, "expires_at" timestamp with time zone, "ended_at" timestamp with time zone, "end_reason" "text", "user_agent" "text", "ip_address" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  if not exists (
+    select 1
+    from public.profiles
+    where profiles.id = auth.uid()
+      and profiles.role = 'superadmin'
+      and profiles.active is not false
+  ) then
+    raise exception using errcode = '42501', message = 'Super-admin access is required.';
+  end if;
+
+  return query
+  select
+    session.id,
+    session.impersonator_id,
+    impersonator.full_name,
+    impersonator.email,
+    session.target_user_id,
+    target.full_name,
+    target.email,
+    session.started_at,
+    session.expires_at,
+    session.ended_at,
+    session.end_reason,
+    session.user_agent,
+    session.ip_address::text
+  from public.impersonation_sessions as session
+  left join public.profiles as impersonator on impersonator.id = session.impersonator_id
+  left join public.profiles as target on target.id = session.target_user_id
+  order by session.started_at desc
+  limit least(greatest(coalesce(p_limit, 100), 1), 500);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."list_impersonation_audit"("p_limit" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."list_impersonation_audit"("p_limit" integer) IS 'Returns the protected impersonation lifecycle ledger to active super admins.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."list_my_auth_sessions"() RETURNS TABLE("id" "uuid", "created_at" timestamp with time zone, "updated_at" timestamp with time zone, "user_agent" "text", "ip_address" "text", "is_current" boolean)
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select
+    session.id,
+    session.created_at,
+    session.updated_at,
+    session.user_agent,
+    session.ip::text,
+    session.id = nullif(auth.jwt() ->> 'session_id', '')::uuid
+  from auth.sessions as session
+  where session.user_id = auth.uid()
+  order by
+    (session.id = nullif(auth.jwt() ->> 'session_id', '')::uuid) desc,
+    session.updated_at desc;
+$$;
+
+
+ALTER FUNCTION "public"."list_my_auth_sessions"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."list_my_auth_sessions"() IS 'Lists only the signed-in user active Supabase Auth sessions.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."list_my_culture_score_history"() RETURNS TABLE("survey_id" "uuid", "survey_title" "text", "assessment_date" timestamp with time zone, "score" integer, "response_count" bigint)
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -650,6 +968,378 @@ ALTER FUNCTION "public"."list_my_culture_score_history"() OWNER TO "postgres";
 
 COMMENT ON FUNCTION "public"."list_my_culture_score_history"() IS 'Returns at most two aggregate full-model culture scores for assessments assigned to the signed-in client. Pulse, 360, other and raw respondent data are excluded.';
 
+
+
+CREATE OR REPLACE FUNCTION "public"."list_my_home_feed"() RETURNS TABLE("notification_key" "text", "kind" "text", "title" "text", "message" "text", "occurred_at" timestamp with time zone, "due_at" timestamp with time zone, "destination_type" "text", "destination_id" "uuid", "survey_id" "uuid", "question_id" "uuid", "organisation_id" "uuid", "is_read" boolean, "priority" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_role text;
+  v_org_id uuid;
+  v_is_staff boolean;
+begin
+  if auth.role() <> 'authenticated' or auth.uid() is null then
+    raise exception using errcode = 'P0001', message = 'CX001: Authentication is required.';
+  end if;
+
+  select profile.role, profile.org_id
+  into v_role, v_org_id
+  from public.profiles as profile
+  where profile.id = auth.uid() and profile.active is not false;
+  v_is_staff := coalesce(v_role, '') in ('consultant', 'admin', 'superadmin', 'super_admin');
+
+  return query
+  with feed as (
+    select
+      'review:' || comment_record.id::text as notification_key,
+      'comment'::text as kind,
+      'Questionnaire review comment'::text as title,
+      left(comment_record.body, 280)::text as message,
+      comment_record.created_at as occurred_at,
+      null::timestamptz as due_at,
+      'review-comment'::text as destination_type,
+      comment_record.id as destination_id,
+      comment_record.survey_id,
+      comment_record.question_id,
+      survey_record.org_id as organisation_id,
+      'high'::text as priority
+    from public.survey_review_comments as comment_record
+    join public.survey as survey_record on survey_record.id = comment_record.survey_id
+    join public.survey_review_comments as root_comment
+      on root_comment.id = coalesce(comment_record.parent_comment_id, comment_record.id)
+    join public.profiles as author on author.id = comment_record.author_profile_id
+    where root_comment.status = 'open'
+      and comment_record.author_profile_id <> auth.uid()
+      and (
+        (v_is_staff and author.role = 'organisation_owner')
+        or (v_role = 'organisation_owner' and survey_record.org_id = v_org_id and author.role in ('consultant', 'admin', 'superadmin', 'super_admin'))
+      )
+
+    union all
+
+    select
+      'bug:' || report.id::text || ':' || extract(epoch from report.updated_at)::bigint::text,
+      'issue',
+      'Unresolved issue ' || 'BUG-' || lpad(report.report_number::text, 5, '0'),
+      report.summary,
+      report.updated_at,
+      null::timestamptz,
+      case when v_is_staff then 'reported-issue' else 'my-issue' end,
+      report.id,
+      null::uuid,
+      null::uuid,
+      report.organisation_id,
+      case when report.severity = 'blocking' then 'urgent' else 'high' end
+    from public.bug_reports as report
+    where report.archived_at is null
+      and report.status in ('reported', 'investigating')
+      and (v_is_staff or report.reporter_id = auth.uid())
+
+    union all
+
+    select
+      'feature:' || request.id::text || ':' || extract(epoch from request.updated_at)::bigint::text,
+      'feature',
+      case when request.status = 'planned' then 'Planned feature' else 'Feature suggestion update' end,
+      request.title,
+      request.updated_at,
+      null::timestamptz,
+      case when v_is_staff then 'feature-request' else 'my-feature-request' end,
+      request.id,
+      null::uuid,
+      null::uuid,
+      request.organisation_id,
+      case when request.status = 'planned' then 'high' else 'normal' end
+    from public.feature_requests as request
+    where request.archived_at is null
+      and request.status in ('submitted', 'under_review', 'planned')
+      and (v_is_staff or request.requester_id = auth.uid())
+
+    union all
+
+    select
+      'news:' || update_record.id::text,
+      'news',
+      update_record.title,
+      update_record.summary,
+      update_record.published_at,
+      null::timestamptz,
+      'news-update',
+      update_record.id,
+      null::uuid,
+      null::uuid,
+      target.organisation_id,
+      'normal'
+    from public.news_updates as update_record
+    join public.news_update_organisations as target on target.news_update_id = update_record.id
+    where update_record.published
+      and update_record.published_at <= now()
+      and (v_is_staff or target.organisation_id = v_org_id)
+
+    union all
+
+    select
+      'survey-close:' || survey_record.id::text || ':' || extract(epoch from survey_record.live_end)::bigint::text,
+      'deadline',
+      'Survey closing soon',
+      survey_record.title,
+      now(),
+      survey_record.live_end,
+      'survey',
+      survey_record.id,
+      survey_record.id,
+      null::uuid,
+      survey_record.org_id,
+      case when survey_record.live_end <= now() + interval '2 days' then 'urgent' else 'high' end
+    from public.survey as survey_record
+    where survey_record.archived_at is null
+      and survey_record.live_end > now()
+      and survey_record.live_end <= now() + interval '14 days'
+      and (
+        v_is_staff
+        or (v_role = 'organisation_owner' and survey_record.org_id = v_org_id)
+        or exists (
+          select 1 from public.survey_respondents as assignment
+          where assignment.survey_id = survey_record.id
+            and (assignment.user_id = auth.uid() or lower(assignment.email) = lower(coalesce(auth.email(), '')))
+        )
+      )
+
+    union all
+
+    select
+      'survey-open:' || survey_record.id::text || ':' || extract(epoch from survey_record.live_start)::bigint::text,
+      'deadline',
+      'Survey starts soon',
+      survey_record.title,
+      now(),
+      survey_record.live_start,
+      'survey',
+      survey_record.id,
+      survey_record.id,
+      null::uuid,
+      survey_record.org_id,
+      'normal'
+    from public.survey as survey_record
+    where survey_record.archived_at is null
+      and survey_record.live_start > now()
+      and survey_record.live_start <= now() + interval '14 days'
+      and (
+        v_is_staff
+        or (v_role = 'organisation_owner' and survey_record.org_id = v_org_id)
+        or exists (
+          select 1 from public.survey_respondents as assignment
+          where assignment.survey_id = survey_record.id
+            and (assignment.user_id = auth.uid() or lower(assignment.email) = lower(coalesce(auth.email(), '')))
+        )
+      )
+  )
+  select
+    feed.notification_key,
+    feed.kind,
+    feed.title,
+    feed.message,
+    feed.occurred_at,
+    feed.due_at,
+    feed.destination_type,
+    feed.destination_id,
+    feed.survey_id,
+    feed.question_id,
+    feed.organisation_id,
+    (reads.notification_key is not null) as is_read,
+    feed.priority
+  from feed
+  left join public.home_notification_reads as reads
+    on reads.profile_id = auth.uid() and reads.notification_key = feed.notification_key
+  order by
+    case feed.priority when 'urgent' then 0 when 'high' then 1 else 2 end,
+    coalesce(feed.due_at, feed.occurred_at) desc
+  limit 100;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."list_my_home_feed"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."list_my_organisation_assessment_questions"("p_survey_id" "uuid") RETURNS TABLE("id" "uuid", "question_order" integer, "question_text" "text", "question_type" "text", "dimension" "text", "hint" "text", "options" "jsonb")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_organisation_id uuid := public.require_my_organisation_owner_scope();
+begin
+  if not exists (
+    select 1
+    from public.survey as survey_record
+    where survey_record.id = p_survey_id
+      and survey_record.org_id = v_organisation_id
+      and survey_record.archived_at is null
+  ) then
+    raise exception using
+      errcode = 'P0001',
+      message = 'CX004: This assessment is not available to your organisation.';
+  end if;
+
+  return query
+  select
+    question.id,
+    question.order_num,
+    question.text,
+    question.question_type,
+    question.dimension,
+    question.hint,
+    question.options
+  from public.survey_questions as question
+  where question.survey_id = p_survey_id
+  order by question.order_num, question.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."list_my_organisation_assessment_questions"("p_survey_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."list_my_organisation_assessments"() RETURNS TABLE("id" "uuid", "title" "text", "assessment_type" "text", "status" "text", "live_start" timestamp with time zone, "live_end" timestamp with time zone, "assigned_count" bigint, "started_count" bigint, "completed_count" bigint, "completion_rate" numeric)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_organisation_id uuid := public.require_my_organisation_owner_scope();
+begin
+  return query
+  select
+    survey_record.id,
+    survey_record.title,
+    survey_record.assessment_type,
+    survey_record.status,
+    survey_record.live_start,
+    survey_record.live_end,
+    count(respondent.id)::bigint,
+    count(respondent.id) filter (
+      where respondent.started_at is not null
+        or respondent.submitted_at is not null
+    )::bigint,
+    count(respondent.id) filter (
+      where respondent.submitted_at is not null
+    )::bigint,
+    case
+      when count(respondent.id) = 0 then 0::numeric
+      else round(
+        count(respondent.id) filter (
+          where respondent.submitted_at is not null
+        )::numeric * 100 / count(respondent.id)::numeric,
+        1
+      )
+    end
+  from public.survey as survey_record
+  left join public.survey_respondents as respondent
+    on respondent.survey_id = survey_record.id
+  where survey_record.org_id = v_organisation_id
+    and survey_record.archived_at is null
+  group by survey_record.id
+  order by survey_record.live_start desc nulls last, survey_record.created_at desc;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."list_my_organisation_assessments"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."list_my_organisation_dimension_scores"() RETURNS TABLE("assessment_type" "text", "survey_id" "uuid", "survey_title" "text", "assessment_date" timestamp with time zone, "dimension" "text", "score" integer, "response_count" bigint)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+declare
+  v_organisation_id uuid := public.require_my_organisation_owner_scope();
+begin
+  return query
+  with eligible_surveys as (
+    select survey_record.*
+    from public.survey as survey_record
+    where survey_record.org_id = v_organisation_id
+      and survey_record.archived_at is null
+      and survey_record.analytics_excluded is not true
+      and (
+        survey_record.status = 'closed'
+        or survey_record.live_end <= now()
+      )
+  ), scored_dimensions as (
+    select
+      eligible.assessment_type,
+      eligible.id as survey_id,
+      eligible.title as survey_title,
+      coalesce(eligible.live_end, eligible.live_start, eligible.created_at) as assessment_date,
+      coalesce(nullif(btrim(question.dimension), ''), 'Uncategorised') as dimension,
+      round(((avg(answer.value::numeric) - 1) / 4) * 100)::integer as score,
+      count(distinct response.respondent_id)::bigint as response_count
+    from eligible_surveys as eligible
+    join public.survey_questions as question
+      on question.survey_id = eligible.id
+     and lower(question.question_type) = 'likert'
+    join public.survey_responses as response
+      on response.survey_id = eligible.id
+    cross join lateral jsonb_each_text(response.answers) as answer(key, value)
+    where answer.key = question.id::text
+      and answer.value ~ '^[1-5](\.0+)?$'
+    group by
+      eligible.assessment_type,
+      eligible.id,
+      eligible.title,
+      eligible.live_end,
+      eligible.live_start,
+      eligible.created_at,
+      coalesce(nullif(btrim(question.dimension), ''), 'Uncategorised')
+  )
+  select
+    scored.assessment_type,
+    scored.survey_id,
+    scored.survey_title,
+    scored.assessment_date,
+    scored.dimension,
+    scored.score,
+    scored.response_count
+  from scored_dimensions as scored
+  where scored.response_count >= 5
+  order by scored.assessment_date desc nulls last, scored.dimension;
+end;
+$_$;
+
+
+ALTER FUNCTION "public"."list_my_organisation_dimension_scores"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."list_my_organisation_people"() RETURNS TABLE("id" "uuid", "full_name" "text", "email" "text", "active" boolean, "department" "text", "branch" "text", "location_site" "text", "job_title" "text", "position" "text", "manager_name" "text", "created_at" timestamp with time zone)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_organisation_id uuid := public.require_my_organisation_owner_scope();
+begin
+  return query
+  select
+    profile.id,
+    profile.full_name,
+    profile.email,
+    coalesce(profile.active, true),
+    profile.department,
+    profile.branch,
+    profile.location_site,
+    profile.job_title,
+    profile.position,
+    manager.full_name,
+    profile.created_at
+  from public.profiles as profile
+  left join public.profiles as manager on manager.id = profile.manager_id
+  where profile.org_id = v_organisation_id
+    and profile.role <> 'superadmin'
+  order by profile.full_name nulls last, profile.email;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."list_my_organisation_people"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."list_my_profile_managers"() RETURNS TABLE("id" "uuid", "label" "text")
@@ -823,6 +1513,104 @@ COMMENT ON FUNCTION "public"."list_survey_engagement_funnel"("p_organisation_id"
 
 
 
+CREATE OR REPLACE FUNCTION "public"."list_survey_review_comments"("p_survey_id" "uuid") RETURNS TABLE("id" "uuid", "survey_id" "uuid", "question_id" "uuid", "parent_comment_id" "uuid", "body" "text", "status" "text", "author_name" "text", "author_role" "text", "created_at" timestamp with time zone, "updated_at" timestamp with time zone, "resolved_at" timestamp with time zone)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_role text;
+  v_organisation_id uuid;
+begin
+  if auth.role() <> 'authenticated' or auth.uid() is null then
+    raise exception using errcode = 'P0001', message = 'CX001: Authentication is required.';
+  end if;
+
+  select profile.role, profile.org_id
+  into v_role, v_organisation_id
+  from public.profiles as profile
+  where profile.id = auth.uid() and profile.active is not false;
+
+  if v_role = 'organisation_owner' then
+    v_organisation_id := public.require_my_organisation_owner_scope();
+    if not exists (
+      select 1 from public.survey as survey_record
+      where survey_record.id = p_survey_id
+        and survey_record.org_id = v_organisation_id
+        and survey_record.archived_at is null
+    ) then
+      raise exception using errcode = 'P0001', message = 'CX004: This assessment is not available to your organisation.';
+    end if;
+  elsif coalesce(v_role, '') not in ('consultant', 'admin', 'superadmin', 'super_admin') then
+    raise exception using errcode = 'P0001', message = 'CX003: Survey review access is not available for this account.';
+  end if;
+
+  return query
+  select
+    comment_record.id,
+    comment_record.survey_id,
+    comment_record.question_id,
+    comment_record.parent_comment_id,
+    comment_record.body,
+    coalesce(root_comment.status, comment_record.status),
+    coalesce(author.full_name, author.email, 'CultureXe user'),
+    author.role,
+    comment_record.created_at,
+    comment_record.updated_at,
+    coalesce(root_comment.resolved_at, comment_record.resolved_at)
+  from public.survey_review_comments as comment_record
+  join public.profiles as author on author.id = comment_record.author_profile_id
+  left join public.survey_review_comments as root_comment
+    on root_comment.id = comment_record.parent_comment_id
+  where comment_record.survey_id = p_survey_id
+  order by comment_record.created_at;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."list_survey_review_comments"("p_survey_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."mark_all_home_notifications_read"() RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  if auth.role() <> 'authenticated' or auth.uid() is null then
+    raise exception using errcode = 'P0001', message = 'CX001: Authentication is required.';
+  end if;
+  insert into public.home_notification_reads (profile_id, notification_key, read_at)
+  select auth.uid(), feed.notification_key, now()
+  from public.list_my_home_feed() as feed
+  group by feed.notification_key
+  on conflict (profile_id, notification_key) do update set read_at = excluded.read_at;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."mark_all_home_notifications_read"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."mark_home_notification_read"("p_notification_key" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  if auth.role() <> 'authenticated' or auth.uid() is null then
+    raise exception using errcode = 'P0001', message = 'CX001: Authentication is required.';
+  end if;
+  if char_length(coalesce(p_notification_key, '')) not between 3 and 500 then
+    raise exception using errcode = 'P0001', message = 'CX004: The notification reference is invalid.';
+  end if;
+  insert into public.home_notification_reads (profile_id, notification_key, read_at)
+  values (auth.uid(), p_notification_key, now())
+  on conflict (profile_id, notification_key) do update set read_at = excluded.read_at;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."mark_home_notification_read"("p_notification_key" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."record_survey_access"("p_token" "uuid", "p_access_id" "uuid") RETURNS TABLE("respondent_id" "uuid", "first_accessed_at" timestamp with time zone, "last_accessed_at" timestamp with time zone, "access_count" integer, "access_type" "text")
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -832,6 +1620,9 @@ declare
   v_accessed_at timestamptz := clock_timestamp();
   v_access_type text;
   v_inserted boolean := false;
+  v_first_accessed_at timestamptz;
+  v_last_accessed_at timestamptz;
+  v_access_count integer;
 begin
   if p_token is null then
     raise exception 'A survey access token is required.' using errcode = 'CX001';
@@ -841,10 +1632,10 @@ begin
     raise exception 'A survey access identifier is required.' using errcode = 'CX007';
   end if;
 
-  select sr.*
+  select respondent.*
     into v_respondent
-  from public.survey_respondents as sr
-  where sr.token = p_token
+  from public.survey_respondents as respondent
+  where respondent.token = p_token
   for update;
 
   if not found then
@@ -870,26 +1661,25 @@ begin
     v_accessed_at,
     v_access_type
   )
-  on conflict (respondent_id, access_id) do nothing
+  on conflict on constraint survey_access_events_respondent_access_key
+    do nothing
   returning true into v_inserted;
 
   if v_inserted then
-    update public.survey_respondents as sr
+    update public.survey_respondents as respondent
     set
-      access_count = sr.access_count + 1,
-      first_accessed_at = coalesce(sr.first_accessed_at, v_accessed_at),
+      access_count = respondent.access_count + 1,
+      first_accessed_at = coalesce(respondent.first_accessed_at, v_accessed_at),
       last_accessed_at = v_accessed_at
-    where sr.id = v_respondent.id
+    where respondent.id = v_respondent.id
     returning
-      sr.id,
-      sr.first_accessed_at,
-      sr.last_accessed_at,
-      sr.access_count
+      respondent.first_accessed_at,
+      respondent.last_accessed_at,
+      respondent.access_count
     into
-      respondent_id,
-      first_accessed_at,
-      last_accessed_at,
-      access_count;
+      v_first_accessed_at,
+      v_last_accessed_at,
+      v_access_count;
   else
     select event.access_type
       into v_access_type
@@ -898,21 +1688,24 @@ begin
       and event.access_id = p_access_id;
 
     select
-      sr.id,
-      sr.first_accessed_at,
-      sr.last_accessed_at,
-      sr.access_count
+      respondent.first_accessed_at,
+      respondent.last_accessed_at,
+      respondent.access_count
     into
-      respondent_id,
-      first_accessed_at,
-      last_accessed_at,
-      access_count
-    from public.survey_respondents as sr
-    where sr.id = v_respondent.id;
+      v_first_accessed_at,
+      v_last_accessed_at,
+      v_access_count
+    from public.survey_respondents as respondent
+    where respondent.id = v_respondent.id;
   end if;
 
-  access_type := v_access_type;
-  return next;
+  return query
+  select
+    v_respondent.id,
+    v_first_accessed_at,
+    v_last_accessed_at,
+    v_access_count,
+    v_access_type;
 end;
 $$;
 
@@ -920,7 +1713,7 @@ $$;
 ALTER FUNCTION "public"."record_survey_access"("p_token" "uuid", "p_access_id" "uuid") OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."record_survey_access"("p_token" "uuid", "p_access_id" "uuid") IS 'Records one idempotent survey page access. The first event is unique; later page loads are repeat accesses.';
+COMMENT ON FUNCTION "public"."record_survey_access"("p_token" "uuid", "p_access_id" "uuid") IS 'Records one idempotent survey page access without ambiguous output-column references.';
 
 
 
@@ -1122,6 +1915,142 @@ $$;
 ALTER FUNCTION "public"."register_open_respondent"("p_open_token" "uuid", "p_department" "text", "p_job_title" "text", "p_tenure" "text", "p_job_grade" "text", "p_name" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."reply_survey_review_comment"("p_parent_comment_id" "uuid", "p_body" "text") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_parent public.survey_review_comments%rowtype;
+  v_root public.survey_review_comments%rowtype;
+  v_role text;
+  v_organisation_id uuid;
+  v_body text := btrim(coalesce(p_body, ''));
+  v_reply_id uuid;
+begin
+  if auth.role() <> 'authenticated' or auth.uid() is null then
+    raise exception using errcode = 'P0001', message = 'CX001: Authentication is required.';
+  end if;
+  if char_length(v_body) < 1 or char_length(v_body) > 4000 then
+    raise exception using errcode = 'P0001', message = 'CX004: Enter a reply between 1 and 4,000 characters.';
+  end if;
+
+  select * into v_parent
+  from public.survey_review_comments
+  where id = p_parent_comment_id;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'CX004: The review comment could not be found.';
+  end if;
+
+  if v_parent.parent_comment_id is null then
+    v_root := v_parent;
+  else
+    select * into v_root
+    from public.survey_review_comments
+    where id = v_parent.parent_comment_id;
+  end if;
+
+  select profile.role, profile.org_id
+  into v_role, v_organisation_id
+  from public.profiles as profile
+  where profile.id = auth.uid() and profile.active is not false;
+
+  if v_role = 'organisation_owner' then
+    v_organisation_id := public.require_my_organisation_owner_scope();
+    if not exists (
+      select 1 from public.survey as survey_record
+      where survey_record.id = v_root.survey_id
+        and survey_record.org_id = v_organisation_id
+        and survey_record.archived_at is null
+    ) then
+      raise exception using errcode = 'P0001', message = 'CX004: This review thread is not available to your organisation.';
+    end if;
+  elsif coalesce(v_role, '') not in ('consultant', 'admin', 'superadmin', 'super_admin') then
+    raise exception using errcode = 'P0001', message = 'CX003: Survey review access is not available for this account.';
+  end if;
+
+  insert into public.survey_review_comments (
+    survey_id, question_id, parent_comment_id, author_profile_id, body, status
+  ) values (
+    v_root.survey_id, v_root.question_id, v_root.id, auth.uid(), v_body, 'open'
+  ) returning id into v_reply_id;
+
+  update public.survey_review_comments
+  set status = 'open', resolved_at = null, resolved_by = null, updated_at = now()
+  where id = v_root.id;
+
+  return v_reply_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."reply_survey_review_comment"("p_parent_comment_id" "uuid", "p_body" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."require_my_organisation_owner_scope"() RETURNS "uuid"
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_organisation_id uuid;
+begin
+  if auth.role() <> 'authenticated' or auth.uid() is null then
+    raise exception using
+      errcode = 'P0001',
+      message = 'CX001: Authentication is required.';
+  end if;
+
+  select organisation.id
+  into v_organisation_id
+  from public.profiles as profile
+  join public.organisations as organisation
+    on organisation.id = profile.org_id
+   and organisation.owner_profile_id = profile.id
+  where profile.id = auth.uid()
+    and profile.role = 'organisation_owner'
+    and profile.active is not false;
+
+  if v_organisation_id is null then
+    raise exception using
+      errcode = 'P0001',
+      message = 'CX003: Active organisation-owner access is required.';
+  end if;
+
+  return v_organisation_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."require_my_organisation_owner_scope"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."revoke_my_auth_session"("p_session_id" "uuid") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  deleted_count integer;
+begin
+  if auth.uid() is null then
+    raise exception using errcode = '42501', message = 'Authentication required.';
+  end if;
+
+  delete from auth.sessions
+  where id = p_session_id
+    and user_id = auth.uid();
+
+  get diagnostics deleted_count = row_count;
+  return deleted_count = 1;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."revoke_my_auth_session"("p_session_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."revoke_my_auth_session"("p_session_id" "uuid") IS 'Revokes one Supabase Auth session only when it belongs to the signed-in user.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."save_news_update"("p_id" "uuid", "p_title" "text", "p_summary" "text", "p_body" "text", "p_published" boolean, "p_organisation_ids" "uuid"[]) RETURNS "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -1319,6 +2248,46 @@ $$;
 ALTER FUNCTION "public"."set_organisations_updated_at"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."set_survey_review_comment_resolved"("p_comment_id" "uuid", "p_resolved" boolean) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_role text;
+  v_root_id uuid;
+begin
+  select profile.role into v_role
+  from public.profiles as profile
+  where profile.id = auth.uid() and profile.active is not false;
+
+  if auth.role() <> 'authenticated'
+    or coalesce(v_role, '') not in ('consultant', 'admin', 'superadmin', 'super_admin')
+  then
+    raise exception using errcode = 'P0001', message = 'CX003: Staff access is required to resolve review comments.';
+  end if;
+
+  select coalesce(comment_record.parent_comment_id, comment_record.id)
+  into v_root_id
+  from public.survey_review_comments as comment_record
+  where comment_record.id = p_comment_id;
+  if v_root_id is null then
+    raise exception using errcode = 'P0001', message = 'CX004: The review comment could not be found.';
+  end if;
+
+  update public.survey_review_comments
+  set
+    status = case when p_resolved then 'resolved' else 'open' end,
+    resolved_at = case when p_resolved then now() else null end,
+    resolved_by = case when p_resolved then auth.uid() else null end,
+    updated_at = now()
+  where id = v_root_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."set_survey_review_comment_resolved"("p_comment_id" "uuid", "p_resolved" boolean) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."start_survey_response"("p_token" "uuid") RETURNS TABLE("respondent_id" "uuid", "started_at" timestamp with time zone)
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -1478,6 +2447,41 @@ $$;
 
 
 ALTER FUNCTION "public"."update_updated_at"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."validate_organisation_owner_assignment"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_owner_organisation_id uuid;
+  v_owner_role text;
+  v_owner_active boolean;
+begin
+  if new.owner_profile_id is null then
+    return new;
+  end if;
+
+  select profile.org_id, profile.role, profile.active
+  into v_owner_organisation_id, v_owner_role, v_owner_active
+  from public.profiles as profile
+  where profile.id = new.owner_profile_id;
+
+  if v_owner_organisation_id is distinct from new.id
+    or v_owner_role is distinct from 'organisation_owner'
+    or v_owner_active is false
+  then
+    raise exception using
+      errcode = 'P0001',
+      message = 'CX003: The selected organisation owner must be an active organisation-owner account in this organisation.';
+  end if;
+
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."validate_organisation_owner_assignment"() OWNER TO "postgres";
 
 SET default_tablespace = '';
 
@@ -1642,6 +2646,189 @@ ALTER TABLE "public"."bug_reports" ALTER COLUMN "report_number" ADD GENERATED AL
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."client_email_mfa_sessions" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "auth_session_id" "uuid" NOT NULL,
+    "code_hash" "text",
+    "challenge_expires_at" timestamp with time zone,
+    "verified_at" timestamp with time zone,
+    "verification_expires_at" timestamp with time zone,
+    "failed_attempts" smallint DEFAULT 0 NOT NULL,
+    "last_sent_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "client_email_mfa_attempts_valid" CHECK ((("failed_attempts" >= 0) AND ("failed_attempts" <= 5))),
+    CONSTRAINT "client_email_mfa_verification_window" CHECK (((("verified_at" IS NULL) AND ("verification_expires_at" IS NULL)) OR (("verified_at" IS NOT NULL) AND ("verification_expires_at" > "verified_at"))))
+);
+
+
+ALTER TABLE "public"."client_email_mfa_sessions" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."client_email_mfa_sessions" IS 'Service-managed email second-factor challenges bound to one Supabase Auth session.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."feature_request_attachments" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "request_id" "uuid" NOT NULL,
+    "uploaded_by" "uuid" NOT NULL,
+    "storage_path" "text" NOT NULL,
+    "original_name" "text" NOT NULL,
+    "content_type" "text" NOT NULL,
+    "size_bytes" bigint NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "feature_request_attachments_content_type_check" CHECK (("char_length"("content_type") <= 160)),
+    CONSTRAINT "feature_request_attachments_original_name_check" CHECK ((("char_length"("btrim"("original_name")) >= 1) AND ("char_length"("btrim"("original_name")) <= 255))),
+    CONSTRAINT "feature_request_attachments_size_bytes_check" CHECK ((("size_bytes" > 0) AND ("size_bytes" <= 5242880)))
+);
+
+
+ALTER TABLE "public"."feature_request_attachments" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."feature_request_attachments" IS 'Metadata for private files uploaded with feature suggestions.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."feature_request_events" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "request_id" "uuid" NOT NULL,
+    "actor_id" "uuid",
+    "event_type" "text" NOT NULL,
+    "previous_status" "text",
+    "new_status" "text",
+    "note" "text",
+    "details" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "email_message_id" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "feature_request_events_event_type_check" CHECK (("event_type" = ANY (ARRAY['submitted'::"text", 'status_changed'::"text", 'note_added'::"text", 'email_sent'::"text", 'email_failed'::"text", 'archived'::"text", 'restored'::"text"]))),
+    CONSTRAINT "feature_request_events_new_status_check" CHECK ((("new_status" IS NULL) OR ("new_status" = ANY (ARRAY['submitted'::"text", 'under_review'::"text", 'planned'::"text", 'declined'::"text", 'delivered'::"text", 'duplicate'::"text"])))),
+    CONSTRAINT "feature_request_events_note_check" CHECK ((("note" IS NULL) OR ("char_length"("note") <= 5000))),
+    CONSTRAINT "feature_request_events_previous_status_check" CHECK ((("previous_status" IS NULL) OR ("previous_status" = ANY (ARRAY['submitted'::"text", 'under_review'::"text", 'planned'::"text", 'declined'::"text", 'delivered'::"text", 'duplicate'::"text"]))))
+);
+
+
+ALTER TABLE "public"."feature_request_events" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."feature_request_events" IS 'Immutable audit history for feature-request progress, notes and email delivery.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."feature_requests" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "request_number" bigint NOT NULL,
+    "organisation_id" "uuid",
+    "requester_id" "uuid" NOT NULL,
+    "requester_name" "text" NOT NULL,
+    "requester_email" "text" NOT NULL,
+    "requester_role" "text",
+    "category" "text" DEFAULT 'other'::"text" NOT NULL,
+    "priority" "text" DEFAULT 'important'::"text" NOT NULL,
+    "status" "text" DEFAULT 'submitted'::"text" NOT NULL,
+    "title" "text" NOT NULL,
+    "problem" "text" NOT NULL,
+    "desired_outcome" "text" NOT NULL,
+    "benefit" "text",
+    "extra_context" "text",
+    "url" "text" NOT NULL,
+    "route" "text" NOT NULL,
+    "page_title" "text",
+    "app_version" "text",
+    "browser_name" "text",
+    "browser_version" "text",
+    "os_name" "text",
+    "device_type" "text",
+    "viewport" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "duplicate_of" "uuid",
+    "support_note" "text",
+    "support_email_message_id" "text",
+    "receipt_email_message_id" "text",
+    "receipt_email_sent_at" timestamp with time zone,
+    "status_email_message_id" "text",
+    "status_email_sent_at" timestamp with time zone,
+    "status_changed_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "status_changed_by" "uuid",
+    "archived_at" timestamp with time zone,
+    "archived_by" "uuid",
+    "delivered_at" timestamp with time zone,
+    "closed_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "feature_requests_benefit_check" CHECK ((("benefit" IS NULL) OR ("char_length"("benefit") <= 5000))),
+    CONSTRAINT "feature_requests_cannot_duplicate_itself" CHECK ((("duplicate_of" IS NULL) OR ("duplicate_of" <> "id"))),
+    CONSTRAINT "feature_requests_category_check" CHECK (("category" = ANY (ARRAY['workflow'::"text", 'reporting'::"text", 'analytics'::"text", 'integration'::"text", 'accessibility'::"text", 'other'::"text"]))),
+    CONSTRAINT "feature_requests_desired_outcome_check" CHECK ((("char_length"("btrim"("desired_outcome")) >= 3) AND ("char_length"("btrim"("desired_outcome")) <= 5000))),
+    CONSTRAINT "feature_requests_device_type_check" CHECK ((("device_type" IS NULL) OR ("device_type" = ANY (ARRAY['desktop'::"text", 'tablet'::"text", 'mobile'::"text", 'unknown'::"text"])))),
+    CONSTRAINT "feature_requests_duplicate_requires_target" CHECK ((("status" <> 'duplicate'::"text") OR ("duplicate_of" IS NOT NULL))),
+    CONSTRAINT "feature_requests_extra_context_check" CHECK ((("extra_context" IS NULL) OR ("char_length"("extra_context") <= 5000))),
+    CONSTRAINT "feature_requests_page_title_check" CHECK ((("page_title" IS NULL) OR ("char_length"("page_title") <= 300))),
+    CONSTRAINT "feature_requests_priority_check" CHECK (("priority" = ANY (ARRAY['nice_to_have'::"text", 'important'::"text", 'high_value'::"text"]))),
+    CONSTRAINT "feature_requests_problem_check" CHECK ((("char_length"("btrim"("problem")) >= 3) AND ("char_length"("btrim"("problem")) <= 5000))),
+    CONSTRAINT "feature_requests_requester_email_check" CHECK ((("char_length"("btrim"("requester_email")) >= 3) AND ("char_length"("btrim"("requester_email")) <= 254))),
+    CONSTRAINT "feature_requests_requester_name_check" CHECK ((("char_length"("btrim"("requester_name")) >= 1) AND ("char_length"("btrim"("requester_name")) <= 160))),
+    CONSTRAINT "feature_requests_route_check" CHECK (("char_length"("route") <= 1000)),
+    CONSTRAINT "feature_requests_status_check" CHECK (("status" = ANY (ARRAY['submitted'::"text", 'under_review'::"text", 'planned'::"text", 'declined'::"text", 'delivered'::"text", 'duplicate'::"text"]))),
+    CONSTRAINT "feature_requests_support_note_check" CHECK ((("support_note" IS NULL) OR ("char_length"("support_note") <= 5000))),
+    CONSTRAINT "feature_requests_title_check" CHECK ((("char_length"("btrim"("title")) >= 3) AND ("char_length"("btrim"("title")) <= 200))),
+    CONSTRAINT "feature_requests_url_check" CHECK (("char_length"("url") <= 2000))
+);
+
+
+ALTER TABLE "public"."feature_requests" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."feature_requests" IS 'User-submitted product suggestions managed separately from operational bug reports.';
+
+
+
+ALTER TABLE "public"."feature_requests" ALTER COLUMN "request_number" ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME "public"."feature_requests_request_number_seq"
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."home_notification_reads" (
+    "profile_id" "uuid" NOT NULL,
+    "notification_key" "text" NOT NULL,
+    "read_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "home_notification_reads_notification_key_check" CHECK ((("char_length"("notification_key") >= 3) AND ("char_length"("notification_key") <= 500)))
+);
+
+
+ALTER TABLE "public"."home_notification_reads" OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "public"."impersonation_sessions" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "impersonator_id" "uuid" NOT NULL,
+    "target_user_id" "uuid" NOT NULL,
+    "started_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "expires_at" timestamp with time zone NOT NULL,
+    "ended_at" timestamp with time zone,
+    "end_reason" "text",
+    "user_agent" "text",
+    "ip_address" "inet",
+    CONSTRAINT "impersonation_session_distinct_users" CHECK (("impersonator_id" <> "target_user_id")),
+    CONSTRAINT "impersonation_session_end_reason" CHECK ((("end_reason" IS NULL) OR ("end_reason" = ANY (ARRAY['returned'::"text", 'expired'::"text", 'origin_access_revoked'::"text", 'target_access_revoked'::"text", 'superseded'::"text", 'sign_out'::"text", 'start_failed'::"text"])))),
+    CONSTRAINT "impersonation_session_valid_window" CHECK (("expires_at" > "started_at"))
+);
+
+
+ALTER TABLE "public"."impersonation_sessions" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."impersonation_sessions" IS 'Service-role-only audit ledger for time-limited super-admin impersonation sessions.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."news_update_organisations" (
     "news_update_id" "uuid" NOT NULL,
     "organisation_id" "uuid" NOT NULL,
@@ -1734,6 +2921,7 @@ CREATE TABLE IF NOT EXISTS "public"."organisations" (
     "external_reference" "text",
     "created_by" "uuid",
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "owner_profile_id" "uuid",
     CONSTRAINT "organisations_email_domain_format_check" CHECK ((("email_domain" IS NULL) OR (("email_domain" = "lower"("email_domain")) AND ("email_domain" ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'::"text")))),
     CONSTRAINT "organisations_employee_count_check" CHECK ((("employee_count" IS NULL) OR ("employee_count" >= 0))),
     CONSTRAINT "organisations_status_check" CHECK (("status" = ANY (ARRAY['active'::"text", 'inactive'::"text", 'onboarding'::"text"]))),
@@ -2072,6 +3260,26 @@ COMMENT ON TABLE "public"."survey_result_themes" IS 'Staff-curated, publishable 
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."survey_review_comments" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "survey_id" "uuid" NOT NULL,
+    "question_id" "uuid" NOT NULL,
+    "author_profile_id" "uuid" NOT NULL,
+    "body" "text" NOT NULL,
+    "status" "text" DEFAULT 'open'::"text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "resolved_at" timestamp with time zone,
+    "resolved_by" "uuid",
+    "parent_comment_id" "uuid",
+    CONSTRAINT "survey_review_comments_body_check" CHECK ((("char_length"("btrim"("body")) >= 1) AND ("char_length"("btrim"("body")) <= 4000))),
+    CONSTRAINT "survey_review_comments_status_check" CHECK (("status" = ANY (ARRAY['open'::"text", 'resolved'::"text"])))
+);
+
+
+ALTER TABLE "public"."survey_review_comments" OWNER TO "postgres";
+
+
 CREATE TABLE IF NOT EXISTS "public"."survey_template_questions" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "template_id" "uuid" NOT NULL,
@@ -2150,6 +3358,51 @@ ALTER TABLE ONLY "public"."bug_reports"
 
 ALTER TABLE ONLY "public"."bug_reports"
     ADD CONSTRAINT "bug_reports_report_number_key" UNIQUE ("report_number");
+
+
+
+ALTER TABLE ONLY "public"."client_email_mfa_sessions"
+    ADD CONSTRAINT "client_email_mfa_sessions_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."client_email_mfa_sessions"
+    ADD CONSTRAINT "client_email_mfa_sessions_user_id_auth_session_id_key" UNIQUE ("user_id", "auth_session_id");
+
+
+
+ALTER TABLE ONLY "public"."feature_request_attachments"
+    ADD CONSTRAINT "feature_request_attachments_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."feature_request_attachments"
+    ADD CONSTRAINT "feature_request_attachments_storage_path_key" UNIQUE ("storage_path");
+
+
+
+ALTER TABLE ONLY "public"."feature_request_events"
+    ADD CONSTRAINT "feature_request_events_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."feature_requests"
+    ADD CONSTRAINT "feature_requests_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."feature_requests"
+    ADD CONSTRAINT "feature_requests_request_number_key" UNIQUE ("request_number");
+
+
+
+ALTER TABLE ONLY "public"."home_notification_reads"
+    ADD CONSTRAINT "home_notification_reads_pkey" PRIMARY KEY ("profile_id", "notification_key");
+
+
+
+ALTER TABLE ONLY "public"."impersonation_sessions"
+    ADD CONSTRAINT "impersonation_sessions_pkey" PRIMARY KEY ("id");
 
 
 
@@ -2253,6 +3506,11 @@ ALTER TABLE ONLY "public"."survey_result_themes"
 
 
 
+ALTER TABLE ONLY "public"."survey_review_comments"
+    ADD CONSTRAINT "survey_review_comments_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."survey_template_questions"
     ADD CONSTRAINT "survey_template_questions_pkey" PRIMARY KEY ("id");
 
@@ -2304,6 +3562,30 @@ CREATE INDEX "bug_reports_status_created_idx" ON "public"."bug_reports" USING "b
 
 
 
+CREATE INDEX "client_email_mfa_active_idx" ON "public"."client_email_mfa_sessions" USING "btree" ("user_id", "auth_session_id", "verification_expires_at");
+
+
+
+CREATE INDEX "feature_request_attachments_request_idx" ON "public"."feature_request_attachments" USING "btree" ("request_id", "created_at");
+
+
+
+CREATE INDEX "feature_request_events_request_idx" ON "public"."feature_request_events" USING "btree" ("request_id", "created_at" DESC);
+
+
+
+CREATE INDEX "feature_requests_organisation_created_idx" ON "public"."feature_requests" USING "btree" ("organisation_id", "created_at" DESC);
+
+
+
+CREATE INDEX "feature_requests_requester_created_idx" ON "public"."feature_requests" USING "btree" ("requester_id", "created_at" DESC);
+
+
+
+CREATE INDEX "feature_requests_status_created_idx" ON "public"."feature_requests" USING "btree" ("status", "created_at" DESC);
+
+
+
 CREATE INDEX "idx_profiles_org_id" ON "public"."profiles" USING "btree" ("org_id");
 
 
@@ -2313,6 +3595,18 @@ CREATE INDEX "idx_profiles_role" ON "public"."profiles" USING "btree" ("role");
 
 
 CREATE INDEX "idx_survey_automatic_reminders" ON "public"."survey" USING "btree" ("reminder_first_send_at", "live_end") WHERE (("reminders_enabled" = true) AND ("status" = 'live'::"text"));
+
+
+
+CREATE INDEX "impersonation_sessions_impersonator_idx" ON "public"."impersonation_sessions" USING "btree" ("impersonator_id", "started_at" DESC);
+
+
+
+CREATE UNIQUE INDEX "impersonation_sessions_one_active_per_admin" ON "public"."impersonation_sessions" USING "btree" ("impersonator_id") WHERE ("ended_at" IS NULL);
+
+
+
+CREATE INDEX "impersonation_sessions_target_idx" ON "public"."impersonation_sessions" USING "btree" ("target_user_id", "started_at" DESC);
 
 
 
@@ -2333,6 +3627,10 @@ CREATE INDEX "organisations_country_idx" ON "public"."organisations" USING "btre
 
 
 CREATE INDEX "organisations_industry_idx" ON "public"."organisations" USING "btree" ("industry");
+
+
+
+CREATE INDEX "organisations_owner_profile_idx" ON "public"."organisations" USING "btree" ("owner_profile_id") WHERE ("owner_profile_id" IS NOT NULL);
 
 
 
@@ -2396,6 +3694,18 @@ CREATE INDEX "survey_result_themes_survey_idx" ON "public"."survey_result_themes
 
 
 
+CREATE INDEX "survey_review_comments_parent_idx" ON "public"."survey_review_comments" USING "btree" ("parent_comment_id", "created_at");
+
+
+
+CREATE INDEX "survey_review_comments_question_idx" ON "public"."survey_review_comments" USING "btree" ("question_id", "created_at");
+
+
+
+CREATE INDEX "survey_review_comments_survey_idx" ON "public"."survey_review_comments" USING "btree" ("survey_id", "created_at");
+
+
+
 CREATE INDEX "survey_template_questions_template_id_idx" ON "public"."survey_template_questions" USING "btree" ("template_id", "order_num");
 
 
@@ -2444,6 +3754,10 @@ CREATE OR REPLACE TRIGGER "survey_templates_set_updated_at" BEFORE UPDATE ON "pu
 
 
 
+CREATE OR REPLACE TRIGGER "validate_organisation_owner_assignment" BEFORE INSERT OR UPDATE OF "id", "owner_profile_id" ON "public"."organisations" FOR EACH ROW EXECUTE FUNCTION "public"."validate_organisation_owner_assignment"();
+
+
+
 ALTER TABLE ONLY "public"."bug_report_attachments"
     ADD CONSTRAINT "bug_report_attachments_report_id_fkey" FOREIGN KEY ("report_id") REFERENCES "public"."bug_reports"("id") ON DELETE CASCADE;
 
@@ -2489,6 +3803,61 @@ ALTER TABLE ONLY "public"."bug_reports"
 
 
 
+ALTER TABLE ONLY "public"."client_email_mfa_sessions"
+    ADD CONSTRAINT "client_email_mfa_sessions_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."feature_request_attachments"
+    ADD CONSTRAINT "feature_request_attachments_request_id_fkey" FOREIGN KEY ("request_id") REFERENCES "public"."feature_requests"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."feature_request_attachments"
+    ADD CONSTRAINT "feature_request_attachments_uploaded_by_fkey" FOREIGN KEY ("uploaded_by") REFERENCES "public"."profiles"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."feature_request_events"
+    ADD CONSTRAINT "feature_request_events_actor_id_fkey" FOREIGN KEY ("actor_id") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."feature_request_events"
+    ADD CONSTRAINT "feature_request_events_request_id_fkey" FOREIGN KEY ("request_id") REFERENCES "public"."feature_requests"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."feature_requests"
+    ADD CONSTRAINT "feature_requests_archived_by_fkey" FOREIGN KEY ("archived_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."feature_requests"
+    ADD CONSTRAINT "feature_requests_duplicate_of_fkey" FOREIGN KEY ("duplicate_of") REFERENCES "public"."feature_requests"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."feature_requests"
+    ADD CONSTRAINT "feature_requests_organisation_id_fkey" FOREIGN KEY ("organisation_id") REFERENCES "public"."organisations"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."feature_requests"
+    ADD CONSTRAINT "feature_requests_requester_id_fkey" FOREIGN KEY ("requester_id") REFERENCES "public"."profiles"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."feature_requests"
+    ADD CONSTRAINT "feature_requests_status_changed_by_fkey" FOREIGN KEY ("status_changed_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."home_notification_reads"
+    ADD CONSTRAINT "home_notification_reads_profile_id_fkey" FOREIGN KEY ("profile_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."news_update_organisations"
     ADD CONSTRAINT "news_update_organisations_news_update_id_fkey" FOREIGN KEY ("news_update_id") REFERENCES "public"."news_updates"("id") ON DELETE CASCADE;
 
@@ -2516,6 +3885,11 @@ ALTER TABLE ONLY "public"."news_updates"
 
 ALTER TABLE ONLY "public"."organisations"
     ADD CONSTRAINT "organisations_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "auth"."users"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."organisations"
+    ADD CONSTRAINT "organisations_owner_profile_id_fkey" FOREIGN KEY ("owner_profile_id") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
 
 
 
@@ -2614,6 +3988,31 @@ ALTER TABLE ONLY "public"."survey_result_themes"
 
 
 
+ALTER TABLE ONLY "public"."survey_review_comments"
+    ADD CONSTRAINT "survey_review_comments_author_profile_id_fkey" FOREIGN KEY ("author_profile_id") REFERENCES "public"."profiles"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."survey_review_comments"
+    ADD CONSTRAINT "survey_review_comments_parent_comment_id_fkey" FOREIGN KEY ("parent_comment_id") REFERENCES "public"."survey_review_comments"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."survey_review_comments"
+    ADD CONSTRAINT "survey_review_comments_question_id_fkey" FOREIGN KEY ("question_id") REFERENCES "public"."survey_questions"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."survey_review_comments"
+    ADD CONSTRAINT "survey_review_comments_resolved_by_fkey" FOREIGN KEY ("resolved_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."survey_review_comments"
+    ADD CONSTRAINT "survey_review_comments_survey_id_fkey" FOREIGN KEY ("survey_id") REFERENCES "public"."survey"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."survey_template_questions"
     ADD CONSTRAINT "survey_template_questions_template_id_fkey" FOREIGN KEY ("template_id") REFERENCES "public"."survey_templates"("id") ON DELETE CASCADE;
 
@@ -2665,6 +4064,46 @@ CREATE POLICY "bug_reports_read_own_or_staff" ON "public"."bug_reports" FOR SELE
 
 
 
+ALTER TABLE "public"."client_email_mfa_sessions" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."feature_request_attachments" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "feature_request_attachments_read_own_or_staff" ON "public"."feature_request_attachments" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."feature_requests" "request"
+  WHERE (("request"."id" = "feature_request_attachments"."request_id") AND (("request"."requester_id" = "auth"."uid"()) OR (EXISTS ( SELECT 1
+           FROM "public"."profiles" "profile"
+          WHERE (("profile"."id" = "auth"."uid"()) AND ("profile"."active" IS DISTINCT FROM false) AND ("profile"."role" = ANY (ARRAY['consultant'::"text", 'admin'::"text", 'superadmin'::"text", 'super_admin'::"text"]))))))))));
+
+
+
+ALTER TABLE "public"."feature_request_events" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "feature_request_events_read_own_or_staff" ON "public"."feature_request_events" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."feature_requests" "request"
+  WHERE (("request"."id" = "feature_request_events"."request_id") AND (("request"."requester_id" = "auth"."uid"()) OR (EXISTS ( SELECT 1
+           FROM "public"."profiles" "profile"
+          WHERE (("profile"."id" = "auth"."uid"()) AND ("profile"."active" IS DISTINCT FROM false) AND ("profile"."role" = ANY (ARRAY['consultant'::"text", 'admin'::"text", 'superadmin'::"text", 'super_admin'::"text"]))))))))));
+
+
+
+ALTER TABLE "public"."feature_requests" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "feature_requests_read_own_or_staff" ON "public"."feature_requests" FOR SELECT TO "authenticated" USING ((("requester_id" = "auth"."uid"()) OR (EXISTS ( SELECT 1
+   FROM "public"."profiles" "profile"
+  WHERE (("profile"."id" = "auth"."uid"()) AND ("profile"."active" IS DISTINCT FROM false) AND ("profile"."role" = ANY (ARRAY['consultant'::"text", 'admin'::"text", 'superadmin'::"text", 'super_admin'::"text"])))))));
+
+
+
+ALTER TABLE "public"."home_notification_reads" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."impersonation_sessions" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."news_update_organisations" ENABLE ROW LEVEL SECURITY;
 
 
@@ -2707,6 +4146,10 @@ CREATE POLICY "news_updates_staff_all" ON "public"."news_updates" TO "authentica
 
 
 ALTER TABLE "public"."organisations" ENABLE ROW LEVEL SECURITY;
+
+
+CREATE POLICY "organisations_owner_read_own" ON "public"."organisations" FOR SELECT TO "authenticated" USING ((("owner_profile_id" = "auth"."uid"()) AND ("id" = "public"."get_my_org"()) AND ("public"."get_my_role"() = 'organisation_owner'::"text")));
+
 
 
 CREATE POLICY "orgs_admin_all" ON "public"."organisations" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['consultant'::"text", 'admin'::"text", 'superadmin'::"text"])));
@@ -2836,6 +4279,9 @@ CREATE POLICY "survey_result_themes_staff_all" ON "public"."survey_result_themes
 
 
 
+ALTER TABLE "public"."survey_review_comments" ENABLE ROW LEVEL SECURITY;
+
+
 CREATE POLICY "survey_staff_read" ON "public"."survey" FOR SELECT TO "authenticated" USING ("public"."is_admin"());
 
 
@@ -2861,6 +4307,12 @@ GRANT USAGE ON SCHEMA "public" TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."add_survey_review_comment"("p_survey_id" "uuid", "p_question_id" "uuid", "p_body" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."add_survey_review_comment"("p_survey_id" "uuid", "p_question_id" "uuid", "p_body" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."add_survey_review_comment"("p_survey_id" "uuid", "p_question_id" "uuid", "p_body" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."can_manage_result_themes"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."can_manage_result_themes"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."can_manage_result_themes"() TO "service_role";
@@ -2876,6 +4328,19 @@ GRANT ALL ON FUNCTION "public"."can_read_news_update"("p_news_update_id" "uuid")
 REVOKE ALL ON FUNCTION "public"."can_read_survey_engagement"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."can_read_survey_engagement"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."can_read_survey_engagement"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."client_email_mfa_verified"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."client_email_mfa_verified"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."client_email_mfa_verified"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."enforce_client_email_mfa"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."enforce_client_email_mfa"() TO "service_role";
+GRANT ALL ON FUNCTION "public"."enforce_client_email_mfa"() TO "anon";
+GRANT ALL ON FUNCTION "public"."enforce_client_email_mfa"() TO "authenticated";
 
 
 
@@ -2901,6 +4366,12 @@ GRANT ALL ON FUNCTION "public"."get_email_by_username"("p_username" "text") TO "
 GRANT ALL ON FUNCTION "public"."get_my_org"() TO "anon";
 GRANT ALL ON FUNCTION "public"."get_my_org"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."get_my_org"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."get_my_organisation_owner_dashboard"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."get_my_organisation_owner_dashboard"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."get_my_organisation_owner_dashboard"() TO "service_role";
 
 
 
@@ -2960,9 +4431,51 @@ GRANT ALL ON FUNCTION "public"."list_client_theme_summaries"("p_organisation_id"
 
 
 
+REVOKE ALL ON FUNCTION "public"."list_impersonation_audit"("p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."list_impersonation_audit"("p_limit" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_impersonation_audit"("p_limit" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."list_my_auth_sessions"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."list_my_auth_sessions"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_my_auth_sessions"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."list_my_culture_score_history"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."list_my_culture_score_history"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."list_my_culture_score_history"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."list_my_home_feed"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."list_my_home_feed"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_my_home_feed"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."list_my_organisation_assessment_questions"("p_survey_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."list_my_organisation_assessment_questions"("p_survey_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_my_organisation_assessment_questions"("p_survey_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."list_my_organisation_assessments"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."list_my_organisation_assessments"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_my_organisation_assessments"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."list_my_organisation_dimension_scores"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."list_my_organisation_dimension_scores"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_my_organisation_dimension_scores"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."list_my_organisation_people"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."list_my_organisation_people"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_my_organisation_people"() TO "service_role";
 
 
 
@@ -2982,6 +4495,24 @@ GRANT ALL ON FUNCTION "public"."list_organisation_culture_score_history"("p_orga
 REVOKE ALL ON FUNCTION "public"."list_survey_engagement_funnel"("p_organisation_id" "uuid", "p_survey_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."list_survey_engagement_funnel"("p_organisation_id" "uuid", "p_survey_id" "uuid") TO "authenticated";
 GRANT ALL ON FUNCTION "public"."list_survey_engagement_funnel"("p_organisation_id" "uuid", "p_survey_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."list_survey_review_comments"("p_survey_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."list_survey_review_comments"("p_survey_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."list_survey_review_comments"("p_survey_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."mark_all_home_notifications_read"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."mark_all_home_notifications_read"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."mark_all_home_notifications_read"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."mark_home_notification_read"("p_notification_key" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."mark_home_notification_read"("p_notification_key" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."mark_home_notification_read"("p_notification_key" "text") TO "service_role";
 
 
 
@@ -3009,6 +4540,24 @@ GRANT ALL ON FUNCTION "public"."register_open_respondent"("p_open_token" "uuid",
 
 
 
+REVOKE ALL ON FUNCTION "public"."reply_survey_review_comment"("p_parent_comment_id" "uuid", "p_body" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."reply_survey_review_comment"("p_parent_comment_id" "uuid", "p_body" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."reply_survey_review_comment"("p_parent_comment_id" "uuid", "p_body" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."require_my_organisation_owner_scope"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."require_my_organisation_owner_scope"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."require_my_organisation_owner_scope"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."revoke_my_auth_session"("p_session_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."revoke_my_auth_session"("p_session_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."revoke_my_auth_session"("p_session_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."save_news_update"("p_id" "uuid", "p_title" "text", "p_summary" "text", "p_body" "text", "p_published" boolean, "p_organisation_ids" "uuid"[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."save_news_update"("p_id" "uuid", "p_title" "text", "p_summary" "text", "p_body" "text", "p_published" boolean, "p_organisation_ids" "uuid"[]) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."save_news_update"("p_id" "uuid", "p_title" "text", "p_summary" "text", "p_body" "text", "p_published" boolean, "p_organisation_ids" "uuid"[]) TO "service_role";
@@ -3031,6 +4580,12 @@ GRANT ALL ON FUNCTION "public"."save_survey_result_theme"("p_id" "uuid", "p_surv
 GRANT ALL ON FUNCTION "public"."set_organisations_updated_at"() TO "anon";
 GRANT ALL ON FUNCTION "public"."set_organisations_updated_at"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."set_organisations_updated_at"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."set_survey_review_comment_resolved"("p_comment_id" "uuid", "p_resolved" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."set_survey_review_comment_resolved"("p_comment_id" "uuid", "p_resolved" boolean) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."set_survey_review_comment_resolved"("p_comment_id" "uuid", "p_resolved" boolean) TO "service_role";
 
 
 
@@ -3061,6 +4616,11 @@ GRANT ALL ON FUNCTION "public"."update_updated_at"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."validate_organisation_owner_assignment"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."validate_organisation_owner_assignment"() TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."bug_report_attachments" TO "authenticated";
 GRANT ALL ON TABLE "public"."bug_report_attachments" TO "service_role";
 
@@ -3079,6 +4639,39 @@ GRANT ALL ON TABLE "public"."bug_reports" TO "service_role";
 GRANT ALL ON SEQUENCE "public"."bug_reports_report_number_seq" TO "anon";
 GRANT ALL ON SEQUENCE "public"."bug_reports_report_number_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."bug_reports_report_number_seq" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."client_email_mfa_sessions" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."feature_request_attachments" TO "authenticated";
+GRANT ALL ON TABLE "public"."feature_request_attachments" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."feature_request_events" TO "authenticated";
+GRANT ALL ON TABLE "public"."feature_request_events" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."feature_requests" TO "authenticated";
+GRANT ALL ON TABLE "public"."feature_requests" TO "service_role";
+
+
+
+GRANT ALL ON SEQUENCE "public"."feature_requests_request_number_seq" TO "anon";
+GRANT ALL ON SEQUENCE "public"."feature_requests_request_number_seq" TO "authenticated";
+GRANT ALL ON SEQUENCE "public"."feature_requests_request_number_seq" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."home_notification_reads" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."impersonation_sessions" TO "service_role";
 
 
 
@@ -3150,6 +4743,10 @@ GRANT ALL ON TABLE "public"."survey_responses" TO "service_role";
 
 GRANT ALL ON TABLE "public"."survey_result_themes" TO "authenticated";
 GRANT ALL ON TABLE "public"."survey_result_themes" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."survey_review_comments" TO "service_role";
 
 
 
