@@ -120,7 +120,7 @@ export default function ClientHomePage({
     <div className="space-y-6">
       <section className="overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#0D1F3C_0%,#12395A_58%,#0B716B_100%)] px-7 py-8 text-white shadow-[0_14px_36px_rgba(13,31,60,0.14)] sm:px-9">
         <p className="text-xs font-bold tracking-[0.18em] text-[#75E4DA] uppercase">Client home</p>
-        <h1 className="mt-3 font-['Plus_Jakarta_Sans'] text-3xl font-extrabold tracking-[-0.03em] sm:text-4xl">
+        <h1 className="mt-3 font-['Plus_Jakarta_Sans'] text-[clamp(1.75rem,3.3vw,3.5rem)] leading-[1.08] font-extrabold tracking-[-0.04em]">
           Welcome back, {displayName}
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-white/65">
@@ -130,28 +130,33 @@ export default function ClientHomePage({
         </p>
       </section>
 
-      <section className="grid gap-4 md:grid-cols-3" aria-label="Client dashboard summary">
+      <section className="grid grid-cols-3 gap-2 sm:gap-4" aria-label="Client dashboard summary">
         <Card className="border-[#DCE5EF] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
-          <CardContent className="flex items-start gap-4 p-5">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF4FB] text-[#2479AF]"><ClipboardList className="size-5" /></div>
-            <div><div className="text-3xl font-extrabold text-[#0D1F3C]">{activeSurveyCount}</div><div className="mt-1 text-sm font-bold text-[#526A88]">Active surveys</div><p className="mt-1 text-xs leading-5 text-[#8A9BB0]">Open and available to complete</p></div>
+          <CardContent className="flex min-w-0 items-start gap-2 p-3 sm:gap-4 sm:p-5">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF4FB] text-[#2479AF] sm:size-11 sm:rounded-xl"><ClipboardList className="size-4 sm:size-5" /></div>
+            <div className="min-w-0"><div className="text-xl font-extrabold text-[#0D1F3C] sm:text-3xl">{activeSurveyCount}</div><div className="mt-1 truncate text-[10px] font-bold text-[#526A88] sm:text-sm">Active surveys</div><p className="mt-1 hidden truncate text-xs leading-5 text-[#8A9BB0] lg:block">Open and available to complete</p></div>
           </CardContent>
         </Card>
         <Card className="border-[#DCE5EF] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
-          <CardContent className="flex items-start gap-4 p-5">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#E5F8F5] text-[#0A8A7E]"><TrendingUp className="size-5" /></div>
-            <div><div className="text-3xl font-extrabold text-[#0A8A7E]">{latestCultureScore ? `${latestCultureScore.score}%` : '—'}</div><div className="mt-1 text-sm font-bold text-[#526A88]">Overall culture score</div><p className="mt-1 line-clamp-1 text-xs leading-5 text-[#8A9BB0]">{latestCultureScore?.surveyTitle || 'No eligible result yet'}</p></div>
+          <CardContent className="flex min-w-0 items-start gap-2 p-3 sm:gap-4 sm:p-5">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#E5F8F5] text-[#0A8A7E] sm:size-11 sm:rounded-xl"><TrendingUp className="size-4 sm:size-5" /></div>
+            <div className="min-w-0"><div className="text-xl font-extrabold text-[#0A8A7E] sm:text-3xl">{latestCultureScore ? `${latestCultureScore.score}%` : '—'}</div><div className="mt-1 truncate text-[10px] font-bold text-[#526A88] sm:text-sm">Overall culture score</div><p className="mt-1 hidden truncate text-xs leading-5 text-[#8A9BB0] lg:block">{latestCultureScore?.surveyTitle || 'No eligible result yet'}</p></div>
           </CardContent>
         </Card>
         <Card className="border-[#DCE5EF] shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
-          <CardContent className="flex items-start gap-4 p-5">
-            <div className="relative flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#FFF5E8] text-[#B87524]"><Bell className="size-5" />{unreadNewsCount > 0 && <span className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-white bg-[#E8563A]" />}</div>
-            <div><div className="text-3xl font-extrabold text-[#0D1F3C]">{unreadNewsCount}</div><div className="mt-1 text-sm font-bold text-[#526A88]">{previewMode ? 'Published updates' : 'New updates'}</div><p className="mt-1 line-clamp-1 text-xs leading-5 text-[#8A9BB0]">{latestNewsUpdate?.title || 'No announcements published'}</p></div>
+          <CardContent className="flex min-w-0 items-start gap-2 p-3 sm:gap-4 sm:p-5">
+            <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#FFF5E8] text-[#B87524] sm:size-11 sm:rounded-xl"><Bell className="size-4 sm:size-5" />{unreadNewsCount > 0 && <span className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-white bg-[#E8563A]" />}</div>
+            <div className="min-w-0"><div className="text-xl font-extrabold text-[#0D1F3C] sm:text-3xl">{unreadNewsCount}</div><div className="mt-1 truncate text-[10px] font-bold text-[#526A88] sm:text-sm">{previewMode ? 'Published updates' : 'New updates'}</div><p className="mt-1 hidden truncate text-xs leading-5 text-[#8A9BB0] lg:block">{latestNewsUpdate?.title || 'No announcements published'}</p></div>
           </CardContent>
         </Card>
       </section>
 
-      {!previewMode && <HomeNotificationFeed onNavigate={onNotificationNavigate} />}
+      <HomeNotificationFeed
+        enabled={!previewMode}
+        onNavigate={onNotificationNavigate}
+        emptyTitle={previewMode ? 'Personal notifications' : undefined}
+        emptyMessage={previewMode ? 'Signed-in clients see their comments, updates and deadlines here.' : undefined}
+      />
 
       <ClientHistoricalOverview
         dimensions={historicalDimensions}

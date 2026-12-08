@@ -341,10 +341,10 @@ export default function OrganisationsTable({
         onPointerMove={dragTable}
         onPointerUp={stopDragging}
         onPointerCancel={stopDragging}
-        className={`overflow-x-auto ${dragging ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
+        className={`max-h-[408px] overflow-auto ${dragging ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
       >
         <table className="w-full border-collapse text-left text-sm">
-          <thead className="bg-[#F7F9FC]">
+          <thead className="sticky top-0 z-20 bg-[#F7F9FC]">
             <tr className="border-b border-[#DFE6EE]">
               {columns.map((column) => (
                 <th
@@ -376,7 +376,7 @@ export default function OrganisationsTable({
 
           <tbody>
             {loading && Array.from({ length: 5 }, (_, row) => (
-              <tr key={row} className="border-b border-[#EDF1F5] last:border-0">
+              <tr key={row} className="h-[72px] border-b border-[#EDF1F5] last:border-0">
                 {columns.map((column) => (
                   <td key={column.id} className="px-4 py-4">
                     <Skeleton className="h-5 w-3/4 bg-[#E9EEF4]" />
@@ -413,7 +413,7 @@ export default function OrganisationsTable({
                   aria-label={`Edit ${organisation.tradingName || organisation.name}`}
                   onClick={() => openRow(organisation)}
                   onKeyDown={(event) => handleRowKeyDown(event, organisation)}
-                  className="group cursor-pointer border-b border-[#EDF1F5] text-[#526A88] transition-colors last:border-0 hover:bg-[#FAFBFD] focus-visible:bg-[#F3F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1BBFB0]/40"
+                  className="group h-[72px] cursor-pointer border-b border-[#EDF1F5] text-[#526A88] transition-colors last:border-0 hover:bg-[#FAFBFD] focus-visible:bg-[#F3F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1BBFB0]/40"
                 >
                   {columns.map((column) => (
                     <td key={column.id} className={`${column.width} px-4 py-3.5`}>

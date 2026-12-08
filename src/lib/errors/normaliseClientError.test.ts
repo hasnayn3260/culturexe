@@ -20,6 +20,35 @@ test('uses backend code and reference in the user-facing message', () => {
   assert.match(error.message, /CXE-DATA-004 · Ref CX-TEST1234/)
 })
 
+test('preserves the duplicate organisation registration error from the API', () => {
+  const error = apiClientError({
+    error: 'An organisation already uses this registration number.',
+    code: 'CXE-DATA-007',
+    reference: 'CX-ORGNUMBER',
+  }, 409, 'Unable to manage organisations.')
+
+  assert.equal(error.code, 'CXE-DATA-007')
+  assert.equal(
+    error.normalised.message,
+    'An organisation already uses this registration number.',
+  )
+  assert.match(error.message, /CXE-DATA-007 · Ref CX-ORGNUMBER/)
+})
+
+test('classifies a raw duplicate registration constraint if it bypasses the API mapper', () => {
+  const error = normaliseClientError({
+    code: '23505',
+    message:
+      'duplicate key value violates unique constraint "organisations_registration_number_idx"',
+  }, 'Unable to manage organisations.', 409)
+
+  assert.equal(error.code, 'CXE-DATA-007')
+  assert.equal(
+    error.message,
+    'An organisation already uses this registration number.',
+  )
+})
+
 test('suppresses raw server details when the backend is not normalised', () => {
   const error = normaliseClientError(
     new Error('AuthRetryableFetchError HTTP 500'),

@@ -108,6 +108,9 @@ export function useClientNewsUpdates(
   const markViewed = useCallback(async (newsUpdateId: string) => {
     if (!userId) return
     const viewedAt = new Date().toISOString()
+    setUpdates((current) => current.map((item) =>
+      item.id === newsUpdateId ? { ...item, viewedAt } : item,
+    ))
     const { error: viewError } = await supabase
       .from('news_update_views')
       .upsert({
@@ -116,12 +119,12 @@ export function useClientNewsUpdates(
         viewed_at: viewedAt,
       }, { onConflict: 'news_update_id,user_id' })
     if (viewError) {
+      setUpdates((current) => current.map((item) =>
+        item.id === newsUpdateId ? { ...item, viewedAt: null } : item,
+      ))
       reportClientError(viewError, 'The update could not be marked as read.')
       return
     }
-    setUpdates((current) => current.map((item) =>
-      item.id === newsUpdateId ? { ...item, viewedAt } : item,
-    ))
   }, [userId])
 
   const unreadCount = useMemo(

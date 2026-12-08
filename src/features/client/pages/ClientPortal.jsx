@@ -567,10 +567,10 @@ export default function ClientPortal() {
         <ClientSidebar
           screen={screen === 'profile' ? 'profile' : screen === 'settings' ? 'settings' : screen === 'active-surveys' ? 'active-surveys' : screen === 'historical-results' ? 'historical-results' : screen === 'news-updates' ? 'news-updates' : screen === 'my-issues' ? 'my-issues' : screen === 'my-feature-requests' ? 'my-feature-requests' : 'home'}
           onScreenChange={(nextScreen) => setScreen(nextScreen)}
-          unreadNewsCount={isReadOnlyPreview ? 0 : unreadNewsCount}
+          unreadNewsCount={unreadNewsCount}
         />
         <SidebarInset className="consultant-main bg-[var(--bg)]">
-          <div className="consultant-topbar">
+          <div className="consultant-topbar gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
               <div className="shrink-0 text-lg font-extrabold text-[#0D1F3C]">
@@ -621,7 +621,7 @@ export default function ClientPortal() {
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="ml-3 flex items-center gap-3">
               <Button
                 type="button"
                 variant="outline"
@@ -654,7 +654,7 @@ export default function ClientPortal() {
             </div>
           </div>
 
-          <div className="consultant-content">
+          <div className="consultant-content pt-5! md:pt-6!">
 
         {isReadOnlyPreview && (
           <div className="mb-5 rounded-xl border border-[#A9E1DB] bg-[#F0FAF8] px-4 py-3 text-sm font-semibold text-[#087C72]">
@@ -671,7 +671,7 @@ export default function ClientPortal() {
             cultureScoreHistory={cultureScoreHistory}
             cultureScoreLoading={cultureScoreLoading}
             cultureScoreError={cultureScoreError}
-            unreadNewsCount={isReadOnlyPreview ? newsUpdates.length : unreadNewsCount}
+            unreadNewsCount={unreadNewsCount}
             latestNewsUpdate={newsUpdates[0] || null}
             historicalDimensions={historicalDimensions}
             historicalThemes={historicalThemes}
@@ -711,7 +711,7 @@ export default function ClientPortal() {
             updates={newsUpdates}
             loading={newsLoading}
             error={newsError}
-            onView={isReadOnlyPreview ? () => {} : markNewsViewed}
+            onView={markNewsViewed}
             previewMode={isReadOnlyPreview}
             initialUpdateId={focusedNewsId}
           />

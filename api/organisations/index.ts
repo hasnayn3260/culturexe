@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
 
 import { normaliseApiPayload } from '../errors.js'
+import { mapOrganisationApiError } from './errors.js'
 import {
   mapOrganisationRow,
   organisationDatabasePayload,
@@ -490,13 +491,12 @@ async function route(request: Request): Promise<Response> {
         return json({ error: 'Method not allowed.' }, 405)
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unexpected server error.'
-    const isBadRequest =
-      message.includes('valid JSON') ||
-      message.includes('multipart form data')
-
+    const mapped = mapOrganisationApiError(error)
     console.error('admin organisations API error', error)
-    return json({ error: message }, isBadRequest ? 400 : 500)
+    return json({
+      error: mapped.message,
+      ...(mapped.code ? { code: mapped.code } : {}),
+    }, mapped.status)
   }
 }
 

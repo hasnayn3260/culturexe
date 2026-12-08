@@ -10,6 +10,7 @@ export const ERROR_CATALOG = {
   'CXE-DATA-004': 'An account already uses this phone number.',
   'CXE-DATA-005': 'The email address must match the organisation’s configured domain.',
   'CXE-DATA-006': 'The selected manager could not be found in this organisation.',
+  'CXE-DATA-007': 'An organisation already uses this registration number.',
   'CXE-SUR-001': 'This survey link is invalid or has expired.',
   'CXE-SUR-002': 'This survey is not currently accepting responses.',
   'CXE-SUR-003': 'This survey has already been submitted.',
@@ -86,6 +87,10 @@ export function classifyError(input: {
 
   if (isCultureXeErrorCode(sourceCode)) code = sourceCode
   else if (/\bCX008\b|email verification is required/.test(classificationMessage)) code = 'CX008'
+  else if (
+    /registration_number|registration number/.test(lower) &&
+    /(already|duplicate|unique)/.test(lower)
+  ) code = 'CXE-DATA-007'
   else if (/phone/.test(lower) && /(already|duplicate|unique)/.test(lower)) code = 'CXE-DATA-004'
   else if (/email/.test(lower) && /(already|duplicate|unique)/.test(lower)) code = 'CXE-DATA-003'
   else if (/email.*domain|domain.*email/.test(lower)) code = 'CXE-DATA-005'

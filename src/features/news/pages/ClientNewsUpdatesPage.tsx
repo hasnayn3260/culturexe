@@ -47,12 +47,12 @@ export default function ClientNewsUpdatesPage({
     if (!update) return
     openedFromNotificationRef.current = initialUpdateId
     setSelected(update)
-    if (!previewMode && !update.viewedAt) void onView(update.id)
+    if (!update.viewedAt) void onView(update.id)
   }, [initialUpdateId, onView, previewMode, updates])
 
   function openUpdate(update: NewsUpdate) {
     setSelected(update)
-    if (!previewMode && !update.viewedAt) void onView(update.id)
+    if (!update.viewedAt) void onView(update.id)
   }
 
   return (
