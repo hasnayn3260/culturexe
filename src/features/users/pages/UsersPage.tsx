@@ -130,15 +130,15 @@ function StatCard({
   }
 
   return (
-    <div className="flex w-full items-center gap-2.5 rounded-2xl border border-[#DFE6EE] bg-white px-3.5 py-2.5 shadow-[0_6px_20px_rgba(13,31,60,0.04)] sm:w-auto sm:min-w-40">
-      <div className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}>
-        <Icon className="size-[18px]" />
+    <div className="flex items-center gap-2 rounded-2xl border border-[#DFE6EE] bg-white px-2.5 py-2 shadow-[0_6px_20px_rgba(13,31,60,0.04)] sm:flex-auto">
+      <div className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${tones[tone]}`}>
+        <Icon className="size-4" />
       </div>
       <div className="min-w-0">
         <div className="text-lg leading-none font-extrabold text-[#0D1F3C]">
           {value.toLocaleString()}
         </div>
-        <div className="mt-1 whitespace-nowrap text-xs font-medium text-[#8A9BB0]">{label}</div>
+        <div className="mt-1 text-xs font-medium text-[#8A9BB0] sm:whitespace-nowrap">{label}</div>
       </div>
     </div>
   )
@@ -336,14 +336,14 @@ export default function UsersPage() {
         )}
       </div>
 
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
-        <StatCard label="Total users" value={stats.total} icon={UserRound} tone="blue" />
-        <StatCard label="Active" value={stats.active} icon={UserCheck} tone="teal" />
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <StatCard label="Never signed in" value={stats.neverSignedIn} icon={Clock} tone="grey" />
         <StatCard label="Pending verification" value={stats.pending} icon={Clock} tone="grey" />
         <StatCard label="Inactive" value={stats.inactive} icon={UserX} tone="grey" />
-        <StatCard label="Super admins" value={stats.superadmins} icon={ShieldCheck} tone="navy" />
         <StatCard label="Verified users" value={stats.verified} icon={CheckCircle2} tone="teal" />
-        <StatCard label="Never signed in" value={stats.neverSignedIn} icon={Clock} tone="grey" />
+        <StatCard label="Active" value={stats.active} icon={UserCheck} tone="teal" />
+        <StatCard label="Super admins" value={stats.superadmins} icon={ShieldCheck} tone="navy" />
+        <StatCard label="Total users" value={stats.total} icon={UserRound} tone="blue" />
       </div>
 
       {pageError && (
