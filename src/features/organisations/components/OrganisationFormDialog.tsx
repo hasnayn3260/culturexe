@@ -48,6 +48,7 @@ import {
   removeOrganisationDraft,
   saveOrganisationDraft,
 } from '../utils/organisationDraft'
+import AddressAutocomplete from './AddressAutocomplete'
 
 type OrganisationFormDialogProps = {
   open: boolean
@@ -690,13 +691,19 @@ export default function OrganisationFormDialog({
                 <FieldLabel htmlFor="organisation-registeredAddress" required>
                   Registered address
                 </FieldLabel>
-                <Input
+                <AddressAutocomplete
                   id="organisation-registeredAddress"
                   value={values.registeredAddress}
-                  onChange={(event) => setField('registeredAddress', event.target.value)}
-                  aria-invalid={Boolean(errors.registeredAddress)}
+                  onValueChange={(value) => setField('registeredAddress', value)}
+                  onAddressSelected={(address) => {
+                    setField('registeredAddress', address.registeredAddress)
+                    setField('city', address.city)
+                    setField('province', address.province)
+                    setField('postalCode', address.postalCode)
+                    setField('country', address.country)
+                  }}
+                  invalid={Boolean(errors.registeredAddress)}
                   className={inputClassName}
-                  placeholder="Street address"
                   disabled={submitting}
                 />
                 <FieldError message={errors.registeredAddress} />

@@ -13,6 +13,7 @@
     "test:survey-files": "node --test --experimental-strip-types api/surveys/filePolicy.test.ts",
     "test:reminders": "node --test --experimental-strip-types api/surveys/reminderPolicy.test.ts",
     "test:invitations": "node --test --experimental-strip-types api/surveys/invitationPolicy.test.ts",
+    "test:places": "node --test --experimental-strip-types api/places/policy.test.ts src/features/organisations/utils/googlePlaces.test.ts",
     "test:analytics": "npm run test:likert && npm run test:quality && npm run test:analytics-export",
     "preview": "vite preview",
     "docs:architecture": "tsx scripts/architecture/generate.ts",

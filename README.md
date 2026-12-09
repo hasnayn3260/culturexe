@@ -47,6 +47,20 @@ Do not use production Supabase or Postmark secrets for routine local development
    ```
 
    Email, webhook and scheduled-delivery workflows also require the relevant Postmark and webhook variables documented in `.env.example`.
+   Organisation address autocomplete additionally requires the server-only
+   `GOOGLE_MAPS_API_KEY`. Enable Places API (New) for that Google Cloud project
+   and restrict the key to that API. The browser calls CultureXe's authenticated
+   `/api/places` proxy and never receives the Google key. Without this optional
+   variable, the organisation form continues to support manual address entry.
+
+   Keep the Maps key in a dedicated CultureXe Google Cloud project. In Google
+   Maps Platform > Quotas, set every enabled billable Places request quota to
+   no more than 300 requests per day. At 31 days this remains below Google's
+   current 10,000 monthly free-usage cap per eligible Places SKU. CultureXe also
+   enforces `GOOGLE_PLACES_MONTHLY_LIMIT` through an atomic database counter.
+   The application defaults to 9,000 and hard-caps any configured value at
+   9,300 requests per calendar month. Configure a billing budget alert as an
+   additional warning; a budget alert is not a hard spending limit.
 
 4. Start the development server:
 
@@ -77,6 +91,10 @@ The repository contains Supabase local configuration, but it does not contain pr
 ## Environment-variable rules
 
 - Variables prefixed with `VITE_` are browser-visible. Only public values belong there.
+- `GOOGLE_MAPS_API_KEY` is server-only and must be restricted to Places API
+  (New). Never expose it through a `VITE_` variable.
+- `GOOGLE_PLACES_MONTHLY_LIMIT` defaults to 9,000 and cannot exceed the
+  database and server ceiling of 9,300 requests per calendar month.
 - `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never be exposed through a `VITE_` variable.
 - `POSTMARK_SERVER_TOKEN`, webhook secrets and `CRON_SECRET` are server-only.
 - Sender addresses must be verified in the configured Postmark server.
