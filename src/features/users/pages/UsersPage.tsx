@@ -295,13 +295,15 @@ export default function UsersPage() {
   async function submitImport({
     organisationId,
     rows,
+    skipExisting,
     onProgress,
   }: {
     organisationId: string
     rows: UserImportValues[]
+    skipExisting: boolean
     onProgress?: UserImportProgressCallback
   }) {
-    const result = await importUsers(organisationId, rows, onProgress)
+    const result = await importUsers(organisationId, rows, skipExisting, onProgress)
     setImportSummary(result)
     return result
   }

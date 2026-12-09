@@ -74,7 +74,11 @@ export type UserImportResult = {
   status: UserImportResultStatus
   userId?: string
   message?: string
-  reason?: 'duplicate'
+  reason?: 'duplicate' | 'existing_account'
+  managerCheck?:
+    | { status: 'existing' }
+    | { status: 'in_csv'; rowNumber: number }
+    | { status: 'missing' | 'unavailable'; message: string }
   code?: string
   reference?: string
 }

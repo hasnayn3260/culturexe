@@ -42,6 +42,7 @@ import type { OrganisationReference } from '../types'
 type UserImportSubmission = {
   organisationId: string
   rows: UserImportValues[]
+  skipExisting: boolean
   onProgress?: (progress: UserImportProgress) => void
 }
 
@@ -81,10 +82,12 @@ export default function UserImportDialog({
   const [organisationId, setOrganisationId] = useState('')
   const [fileName, setFileName] = useState('')
   const [csvText, setCsvText] = useState<string | null>(null)
+  const [skipExisting, setSkipExisting] = useState(true)
   const [checkAttempt, setCheckAttempt] = useState(0)
   const [accountCheck, setAccountCheck] = useState<{
     preview: UserImportParseResult
     attempt: number
+    skipExisting: boolean
   } & ({ results: UserImportResult[] } | { error: string }) | null>(null)
   const [reading, setReading] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -100,20 +103,28 @@ export default function UserImportDialog({
     organisationId,
     emailDomain,
   }), [csvText, organisationId, emailDomain])
-  const checkedPreview = accountCheck?.preview === preview && accountCheck.attempt === checkAttempt
+  const checkedPreview = accountCheck?.preview === preview && accountCheck.attempt === checkAttempt &&
+    accountCheck.skipExisting === skipExisting
     ? accountCheck
     : null
   const checkedResults = checkedPreview && 'results' in checkedPreview ? checkedPreview.results : null
   const checkError = checkedPreview && 'error' in checkedPreview ? checkedPreview.error : null
   const blockedRows = checkedResults?.filter((row) => row.status === 'failed') ?? []
+  const managerBlockedRows = blockedRows.filter((row) => row.managerCheck)
+  const otherBlockedRows = blockedRows.filter((row) => !row.managerCheck)
+  const createCount = checkedResults?.filter((row) => row.status === 'created').length ?? 0
+  const updateCount = checkedResults?.filter((row) => row.status === 'updated').length ?? 0
+  const importCount = createCount + updateCount
+  const existingCount = checkedResults?.filter((row) => row.reason === 'existing_account').length ?? 0
   const importDisabled = submitting || reading || !preview?.canImport ||
-    !checkedResults || blockedRows.length > 0
+    importCount === 0 || blockedRows.length > 0
 
   useEffect(() => {
     if (!open) return
     setOrganisationId('')
     setFileName('')
     setCsvText(null)
+    setSkipExisting(true)
     setAccountCheck(null)
     setReading(false)
     setDragging(false)
@@ -132,23 +143,25 @@ export default function UserImportDialog({
     void previewManagedUserImport(
       organisationId,
       preview.rows.map((row) => row.values),
+      skipExisting,
       controller.signal,
     ).then((results) => {
       if (!controller.signal.aborted) {
-        setAccountCheck({ preview, attempt: checkAttempt, results })
+        setAccountCheck({ preview, attempt: checkAttempt, skipExisting, results })
       }
     }).catch((requestError: unknown) => {
       if (!controller.signal.aborted) {
         setAccountCheck({
           preview,
           attempt: checkAttempt,
+          skipExisting,
           error: requestError instanceof Error ? requestError.message : 'Retry the existing-account check.',
         })
       }
     })
 
     return () => controller.abort()
-  }, [open, reading, preview, organisationId, checkAttempt])
+  }, [open, reading, preview, organisationId, checkAttempt, skipExisting])
 
   async function readFile(file: File) {
     if (submitting || fileRead.current) return
@@ -217,6 +230,7 @@ export default function UserImportDialog({
       const result = await onImport({
         organisationId,
         rows: preview.rows.map((row) => row.values),
+        skipExisting,
         onProgress: setImportProgress,
       })
       setImportProgress({
@@ -277,9 +291,12 @@ export default function UserImportDialog({
   }
 
   const checkByRow = new Map(checkedResults?.map((row) => [row.rowNumber, row]))
+  const importsManagers = preview?.rows.some(({ rowNumber, values }) => {
+    if (values.position !== 'Manager' && values.position !== 'Senior Manager') return false
+    const status = checkByRow.get(rowNumber)?.status
+    return status === 'created' || status === 'updated'
+  })
   const failuresByRow = new Map(serverFailures.map((row) => [row.rowNumber, row]))
-  const createCount = checkedResults?.filter((row) => row.status === 'created').length ?? 0
-  const updateCount = checkedResults?.filter((row) => row.status === 'updated').length ?? 0
   const duplicateCount = checkedResults?.filter((row) => row.reason === 'duplicate').length ??
     preview?.duplicateRowCount ?? 0
 
@@ -475,15 +492,36 @@ export default function UserImportDialog({
 
           {preview && (
             <section aria-labelledby="csv-preview-heading" className="space-y-2">
-              <h3 id="csv-preview-heading" className="font-bold text-[#0D1F3C]">
-                CSV preview <span className="ml-1 text-xs font-medium text-[#526A88]">
-                  {preview.rows.length.toLocaleString()} {preview.rows.length === 1 ? 'row' : 'rows'}
-                </span>
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <h3 id="csv-preview-heading" className="font-bold text-[#0D1F3C]">
+                  CSV preview <span className="ml-1 text-xs font-medium text-[#526A88]">
+                    {preview.rows.length.toLocaleString()} {preview.rows.length === 1 ? 'row' : 'rows'}
+                  </span>
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label htmlFor="user-import-mode" className="text-xs text-[#526A88]">Import mode</Label>
+                  <select
+                    id="user-import-mode"
+                    className="h-8 max-w-full rounded-md border border-[#D6E0EB] bg-white px-2 text-xs text-[#0D1F3C] focus-visible:outline-2 focus-visible:outline-[#1BBFB0]"
+                    value={skipExisting ? 'create-only' : 'create-and-update'}
+                    disabled={submitting}
+                    onChange={(event) => {
+                      setSkipExisting(event.target.value === 'create-only')
+                      setCheckAttempt((attempt) => attempt + 1)
+                      setImportOutcome(null)
+                      setServerFailures([])
+                      setError(null)
+                    }}
+                  >
+                    <option value="create-only">Create new users only</option>
+                    <option value="create-and-update">Create new and update existing users</option>
+                  </select>
+                </div>
+              </div>
               {preview.canImport && !checkedPreview && (
                 <p role="status" className="flex items-center gap-2 text-sm text-[#526A88]">
                   <LoaderCircle className="size-4 animate-spin" />
-                  Checking for existing accounts…
+                  Checking accounts and manager references…
                 </p>
               )}
 
@@ -491,12 +529,25 @@ export default function UserImportDialog({
                 <Alert variant="destructive" className="border-[#F4B6AE] bg-[#FFF5F3]">
                   <AlertCircle />
                   <AlertDescription>
-                    <p className="font-semibold">{checkError || 'Resolve the blocked rows before importing.'}</p>
-                    {blockedRows.length > 0 && (
+                    <p className="font-semibold">
+                      {checkError || (managerBlockedRows.length > 0
+                        ? `Check manager emails on ${managerBlockedRows.length} ${managerBlockedRows.length === 1 ? 'row' : 'rows'} before importing.`
+                        : 'Resolve the blocked rows before importing.')}
+                    </p>
+                    {managerBlockedRows.length > 0 && (
+                      <ul className="mt-1 max-h-24 list-disc space-y-1 overflow-y-auto pl-5">
+                        {managerBlockedRows.map((row) => (
+                          <li key={row.rowNumber}>Row {row.rowNumber} · {row.message}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {otherBlockedRows.length > 0 && (
                       <details className="mt-1">
-                        <summary className="cursor-pointer font-medium">View blocked rows</summary>
+                        <summary className="cursor-pointer font-medium">
+                          {managerBlockedRows.length > 0 ? 'View other blocked rows' : 'View blocked rows'}
+                        </summary>
                         <ul className="mt-1 max-h-36 list-disc space-y-1 overflow-y-auto pl-5">
-                          {blockedRows.map((row) => (
+                          {otherBlockedRows.map((row) => (
                             <li key={row.rowNumber}>Row {row.rowNumber} · {row.email} — {row.message}</li>
                           ))}
                         </ul>
@@ -545,7 +596,7 @@ export default function UserImportDialog({
                 </Alert>
               )}
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3" aria-live="polite">
                 {importOutcome ? (
                   <>
                     <div className="rounded-full bg-[#E7F9F7] px-3 py-1 text-xs font-bold text-[#087C72]">
@@ -572,9 +623,15 @@ export default function UserImportDialog({
                         <div className="rounded-full bg-[#E7F9F7] px-3 py-1 text-xs font-bold text-[#087C72]">
                           {createCount} to create
                         </div>
-                        <div className="rounded-full bg-[#EBF4FC] px-3 py-1 text-xs font-bold text-[#235E86]">
-                          {updateCount} to update
-                        </div>
+                        {skipExisting ? (
+                          <div className="rounded-full bg-[#F0F3F6] px-3 py-1 text-xs font-bold text-[#526A88]">
+                            {existingCount} existing to skip
+                          </div>
+                        ) : (
+                          <div className="rounded-full bg-[#EBF4FC] px-3 py-1 text-xs font-bold text-[#235E86]">
+                            {updateCount} to update
+                          </div>
+                        )}
                       </>
                     )}
                     <div className="rounded-full bg-[#FFF7E6] px-3 py-1 text-xs font-bold text-[#9A6500]">
@@ -592,6 +649,9 @@ export default function UserImportDialog({
                 <div className="text-xs text-[#8A9BB0]">
                   Required fields are marked <span className="font-extrabold text-[#D94A3A]">*</span>
                 </div>
+                {importsManagers && (
+                  <p className="text-xs font-medium text-[#526A88]">Managers and senior managers are processed first.</p>
+                )}
               </div>
 
               <div className="max-h-[420px] overflow-auto rounded-xl border border-[#DFE6EE]">
@@ -660,6 +720,10 @@ export default function UserImportDialog({
                               >
                                 <AlertCircle className="size-3 shrink-0" /> Duplicate
                               </span>
+                            ) : checkedRow?.reason === 'existing_account' ? (
+                              <span title={checkedRow.message} className="font-bold text-[#526A88]">
+                                Skip existing
+                              </span>
                             ) : checkedRow?.status === 'created' || checkedRow?.status === 'updated' ? (
                               <span className={`inline-flex items-center gap-0.5 font-bold ${
                                 checkedRow.status === 'updated' ? 'text-[#235E86]' : 'text-[#087C72]'
@@ -683,6 +747,9 @@ export default function UserImportDialog({
                           </td>
                           {USER_IMPORT_COLUMNS.map((column) => {
                             const message = row.errors[column.key]
+                            const managerCheck = column.key === 'managerEmail'
+                              ? serverFailure?.managerCheck ?? checkedRow?.managerCheck
+                              : undefined
                             return (
                               <td
                                 key={column.key}
@@ -699,6 +766,15 @@ export default function UserImportDialog({
                                 {message && (
                                   <span className="mt-1 block whitespace-normal text-[10px] leading-4">
                                     {message}
+                                  </span>
+                                )}
+                                {managerCheck?.status === 'existing' && <span className="block text-[#087C72]">Existing user</span>}
+                                {managerCheck?.status === 'in_csv' && (
+                                  <span className="block text-[#235E86]">CSV row {managerCheck.rowNumber} · imports first</span>
+                                )}
+                                {managerCheck && 'message' in managerCheck && (
+                                  <span title={managerCheck.message} className="block font-semibold text-[#B8372A]">
+                                    {managerCheck.status === 'missing' ? 'Manager missing' : 'Check manager'}
                                   </span>
                                 )}
                               </td>
@@ -736,7 +812,7 @@ export default function UserImportDialog({
                 importProgress?.total ||
                 ((preview?.validRowCount || 0) + (preview?.duplicateRowCount || 0))
               }`
-              : `Import ${createCount + updateCount} users${
+              : `Import ${importCount} ${importCount === 1 ? 'user' : 'users'}${
                 duplicateCount
                   ? ` · skip ${duplicateCount} duplicate${duplicateCount === 1 ? '' : 's'}`
                   : ''

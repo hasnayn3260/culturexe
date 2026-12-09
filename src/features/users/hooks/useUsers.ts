@@ -164,13 +164,14 @@ export function useUsers() {
   const importUsers = useCallback(async (
     organisationId: string,
     rows: UserImportValues[],
+    skipExisting: boolean,
     onProgress?: UserImportProgressCallback,
   ) => {
     setPendingMutation({ name: 'import', userId: null })
     setError(null)
 
     try {
-      const result = await importManagedUsers(organisationId, rows, onProgress)
+      const result = await importManagedUsers(organisationId, rows, skipExisting, onProgress)
       await refetch()
       return result
     } catch (requestError) {

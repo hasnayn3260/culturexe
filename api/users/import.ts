@@ -39,10 +39,16 @@ type ImportResult = {
   rowNumber: number
   email: string
   status: 'created' | 'updated' | 'skipped' | 'failed'
-  reason?: 'duplicate'
+  reason?: 'duplicate' | 'existing_account'
   userId?: string
   message?: string
+  managerCheck?: ManagerCheck
 }
+
+type ManagerCheck =
+  | { status: 'existing' }
+  | { status: 'in_csv'; rowNumber: number }
+  | { status: 'missing' | 'unavailable'; message: string }
 
 type ImportProgressCallback = (
   completed: number,
@@ -72,6 +78,7 @@ type ValidatedRow = {
   rowNumber: number
   values: ImportRow
   existingUserId: string | null
+  managerCheck?: ManagerCheck
 }
 
 const ROLES = new Set<PlatformRole>(['client', 'organisation_owner', 'superadmin'])
@@ -86,10 +93,6 @@ const POSITIONS = new Set<EmploymentPosition>([
   'Intern',
   'Contractor',
   'Other',
-])
-const MANAGER_POSITIONS = new Set<EmploymentPosition>([
-  'Manager',
-  'Senior Manager',
 ])
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_PATTERN = /^[+\d][\d\s().-]{5,24}$/
@@ -194,6 +197,19 @@ function importPriority(position: ImportRow['position']): number {
   return 2
 }
 
+function checkManager(
+  manager: { active: boolean | null; position: ImportRow['position'] | null },
+  available: ManagerCheck,
+): ManagerCheck {
+  if (manager.active === false) {
+    return { status: 'unavailable', message: 'The selected manager must be active.' }
+  }
+  if (manager.position !== 'Manager' && manager.position !== 'Senior Manager') {
+    return { status: 'unavailable', message: 'The selected manager must have a Manager or Senior Manager employment level.' }
+  }
+  return available
+}
+
 function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const [year, month, day] = value.split('-').map(Number)
@@ -276,6 +292,16 @@ function validateRow(values: ImportRow): string | null {
   return null
 }
 
+function skipExistingAccount(rowNumber: number, email: string): ImportResult {
+  return {
+    rowNumber,
+    email,
+    status: 'skipped',
+    reason: 'existing_account',
+    message: 'An account already uses this email.',
+  }
+}
+
 async function listAllAuthUsers(admin: ReturnType<typeof createAdminClient>) {
   const users: User[] = []
   const perPage = 1000
@@ -342,7 +368,12 @@ async function prepareRows(
   admin: ReturnType<typeof createAdminClient>,
   organisationId: string,
   inputRows: unknown[],
-  sourceRowNumbers?: number[],
+  { sourceRowNumbers, skipExisting, createdUserIds, linkManagersOnly }: {
+    sourceRowNumbers?: number[]
+    skipExisting: boolean
+    createdUserIds?: string[]
+    linkManagersOnly: boolean
+  },
 ) {
   const [authUsers, profiles, organisationResult] = await Promise.all([
     listAllAuthUsers(admin),
@@ -386,18 +417,27 @@ async function prepareRows(
   const normalized = inputRows.map((row, index) => ({
     rowNumber: sourceRowNumbers?.[index] || index + 2,
     values: normalizeRow(row),
+    createdUserId: createdUserIds?.[index],
   }))
+  const skippedResults: ImportResult[] = []
+  const rowsToProcess = normalized.filter(({ rowNumber, values, createdUserId }) => {
+    if (!skipExisting || !values || createdUserId) return true
+    if (!authByEmail.has(values.email) && !profileByEmail.has(values.email)) return true
+
+    skippedResults.push(skipExistingAccount(rowNumber, values.email))
+    return false
+  })
 
   const reservedUsernames = new Set(
     profiles
       .map((profile) => profile.username?.toLowerCase())
       .filter((username): username is string => Boolean(username)),
   )
-  for (const row of normalized) {
+  for (const row of rowsToProcess) {
     if (row.values?.username) reservedUsernames.add(row.values.username)
   }
 
-  for (const row of normalized) {
+  for (const row of rowsToProcess) {
     const values = row.values
     if (!values || values.username || !values.email) continue
 
@@ -425,23 +465,13 @@ async function prepareRows(
     }
   }
 
-  const batchEmails = new Set(
-    normalized.map((row) => row.values?.email).filter(Boolean) as string[],
-  )
-  const batchUsersByEmail = new Map<string, ImportRow>()
-  for (const row of normalized) {
-    if (row.values && !batchUsersByEmail.has(row.values.email)) {
-      batchUsersByEmail.set(row.values.email, row.values)
-    }
-  }
   const validRows: ValidatedRow[] = []
   const invalidResults: ImportResult[] = []
-  const skippedResults: ImportResult[] = []
   const seenEmails = new Map<string, number>()
   const seenUsernames = new Map<string, number>()
   const seenPhones = new Map<string, number>()
 
-  for (const row of normalized) {
+  for (const row of rowsToProcess) {
     const values = row.values
     if (!values) {
       invalidResults.push({
@@ -459,6 +489,16 @@ async function prepareRows(
     const existingProfile = authUser
       ? profileById.get(authUser.id)
       : profileByEmail.get(values.email)
+
+    if (row.createdUserId && authUser?.id !== row.createdUserId) {
+      invalidResults.push({
+        rowNumber: row.rowNumber,
+        email: values.email,
+        status: 'failed',
+        message: 'The newly created account could not be matched while linking its manager.',
+      })
+      continue
+    }
 
     if (!message && !organisation.email_domain) {
       message = 'Configure the organisation email domain before importing users.'
@@ -517,28 +557,6 @@ async function prepareRows(
     if (!message && emailProfile && emailProfile.id !== authUser?.id) {
       message = 'A profile uses this email but its Auth account could not be matched.'
     }
-    if (!message && values.managerEmail) {
-      const importedManager = batchUsersByEmail.get(values.managerEmail)
-
-      if (importedManager) {
-        if (!importedManager.active) {
-          message = 'The selected manager must be active.'
-        } else if (!MANAGER_POSITIONS.has(importedManager.position as EmploymentPosition)) {
-          message = 'The selected manager must have a Manager or Senior Manager employment level.'
-        }
-      } else if (!batchEmails.has(values.managerEmail)) {
-        const manager = authByEmail.get(values.managerEmail)
-        const managerProfile = manager ? profileById.get(manager.id) : undefined
-        if (!managerProfile || managerProfile.org_id !== organisationId) {
-          message = 'Manager email was not found in this organisation or import.'
-        } else if (managerProfile.active === false) {
-          message = 'The selected manager must be active.'
-        } else if (!MANAGER_POSITIONS.has(managerProfile.position as EmploymentPosition)) {
-          message = 'The selected manager must have a Manager or Senior Manager employment level.'
-        }
-      }
-    }
-
     if (message) {
       invalidResults.push({
         rowNumber: row.rowNumber,
@@ -555,8 +573,49 @@ async function prepareRows(
     }
   }
 
+  const csvEmails = new Set(normalized.map(({ values }) => values?.email))
+  const importRowsByEmail = new Map(validRows.map((row) => [row.values.email, row]))
+  function resolveManager(email: string): ManagerCheck {
+    const account = authByEmail.get(email)
+    const profile = account ? profileById.get(account.id) : undefined
+    const importRow = linkManagersOnly ? undefined : importRowsByEmail.get(email)
+
+    if (importRow) {
+      return checkManager(importRow.values, profile?.org_id === organisationId
+        ? { status: 'existing' }
+        : { status: 'in_csv', rowNumber: importRow.rowNumber })
+    }
+    if (profile?.org_id === organisationId) return checkManager(profile, { status: 'existing' })
+    if (!linkManagersOnly && csvEmails.has(email)) {
+      return { status: 'unavailable', message: 'The matching manager row cannot be imported. Check that row and try again.' }
+    }
+    return {
+      status: 'missing',
+      message: linkManagersOnly
+        ? 'The manager account was unavailable after the users were imported.'
+        : 'Add a user row for this manager or use the email of an existing manager in this organisation.',
+    }
+  }
+
+  const readyRows = validRows.filter((row) => {
+    const { email, managerEmail } = row.values
+    if (!managerEmail) return true
+    const managerCheck = resolveManager(managerEmail)
+    row.managerCheck = managerCheck
+    if (!('message' in managerCheck)) return true
+
+    invalidResults.push({
+      rowNumber: row.rowNumber,
+      email,
+      status: 'failed',
+      message: `${managerEmail} — ${managerCheck.message}`,
+      managerCheck,
+    })
+    return false
+  })
+
   return {
-    validRows,
+    validRows: readyRows,
     invalidResults,
     skippedResults,
     authByEmail,
@@ -624,6 +683,7 @@ async function runImport(
   rows: ValidatedRow[],
   existingAuthByEmail: Map<string, User>,
   existingProfilesById: Map<string, ProfileRow>,
+  skipExisting: boolean,
   onProgress?: ImportProgressCallback,
 ) {
   const results: ImportResult[] = []
@@ -650,6 +710,12 @@ async function runImport(
           email_confirm: true,
           user_metadata: { full_name: values.fullName, role: values.role },
         })
+        if (skipExisting && (error?.code === 'email_exists' || error?.code === 'user_already_exists')) {
+          const result = skipExistingAccount(row.rowNumber, values.email)
+          results.push(result)
+          await onProgress?.(results.length, orderedRows.length, result)
+          continue
+        }
         if (error) throw stageError('Account creation failed', error)
         userId = data.user.id
         createdUserId = userId
@@ -780,6 +846,7 @@ function streamImport(
   skippedResults: ImportResult[],
   existingAuthByEmail: Map<string, User>,
   existingProfilesById: Map<string, ProfileRow>,
+  skipExisting: boolean,
 ) {
   const encoder = new TextEncoder()
 
@@ -806,6 +873,7 @@ function streamImport(
           rows,
           existingAuthByEmail,
           existingProfilesById,
+          skipExisting,
           (completed, total, result) => {
             send({
               type: 'progress',
@@ -855,6 +923,8 @@ async function route(request: Request): Promise<Response> {
       validateOnly?: unknown
       previewOnly?: unknown
       linkManagersOnly?: unknown
+      skipExisting?: unknown
+      createdUserIds?: unknown
     }
     try {
       body = await request.json()
@@ -881,27 +951,42 @@ async function route(request: Request): Promise<Response> {
     if (body.rowNumbers !== undefined && !rowNumbers) {
       return json({ error: 'Import row numbers are invalid.' }, 400)
     }
+    if (body.skipExisting !== undefined && typeof body.skipExisting !== 'boolean') {
+      return json({ error: 'Import mode is invalid.' }, 400)
+    }
+    const skipExisting = body.skipExisting === true
+    let createdUserIds: string[] | undefined
+    if (skipExisting && body.linkManagersOnly === true) {
+      const ids = body.createdUserIds
+      if (!Array.isArray(ids) || ids.length !== body.rows.length ||
+        !ids.every((id) => typeof id === 'string' && UUID_PATTERN.test(id))) {
+        return json({ error: 'Provide the new account IDs before linking managers.' }, 400)
+      }
+      createdUserIds = ids
+    }
 
+    const linkManagersOnly = body.linkManagersOnly === true
     const prepared = await prepareRows(
       auth.admin,
       organisationId,
       body.rows,
-      rowNumbers,
+      { sourceRowNumbers: rowNumbers, skipExisting, createdUserIds, linkManagersOnly },
     )
     if (body.validateOnly === true && body.previewOnly === true) {
       return json({
         results: [
-          ...prepared.validRows.map(({ rowNumber, values, existingUserId }) => ({
+          ...prepared.validRows.map(({ rowNumber, values, existingUserId, managerCheck }) => ({
             rowNumber,
             email: values.email,
             status: existingUserId ? 'updated' : 'created',
+            managerCheck,
           })),
           ...prepared.skippedResults,
           ...prepared.invalidResults,
         ].sort((first, second) => first.rowNumber - second.rowNumber),
       })
     }
-    if (prepared.invalidResults.length > 0) {
+    if (!linkManagersOnly && prepared.invalidResults.length > 0) {
       return json({
         error: 'Fix every invalid row before importing.',
         results: prepared.invalidResults,
@@ -913,12 +998,12 @@ async function route(request: Request): Promise<Response> {
         valid: true,
         total: prepared.validRows.length + prepared.skippedResults.length,
         skipped: prepared.skippedResults.length,
-        duplicates: prepared.skippedResults.length,
+        duplicates: prepared.skippedResults.filter(({ reason }) => reason === 'duplicate').length,
         results: prepared.skippedResults,
       })
     }
 
-    if (body.linkManagersOnly === true) {
+    if (linkManagersOnly) {
       const results = await linkManagers(
         auth.admin,
         organisationId,
@@ -926,7 +1011,7 @@ async function route(request: Request): Promise<Response> {
         prepared.authByEmail,
       )
       return json(importResponse(
-        [...prepared.skippedResults, ...results]
+        [...prepared.skippedResults, ...prepared.invalidResults, ...results]
           .sort((first, second) => first.rowNumber - second.rowNumber),
       ))
     }
@@ -939,6 +1024,7 @@ async function route(request: Request): Promise<Response> {
         prepared.skippedResults,
         prepared.authByEmail,
         prepared.profileById,
+        skipExisting,
       )
     }
 
@@ -948,6 +1034,7 @@ async function route(request: Request): Promise<Response> {
       prepared.validRows,
       prepared.authByEmail,
       prepared.profileById,
+      skipExisting,
     )
     return json(importResponse(
       [...prepared.skippedResults, ...results]

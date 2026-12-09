@@ -86,7 +86,18 @@ function isUserImportResult(value: unknown): value is UserImportResult {
     typeof result.email === 'string' &&
     typeof result.status === 'string' && statuses.includes(result.status) &&
     (result.message === undefined || typeof result.message === 'string') &&
-    (result.reason === undefined || result.reason === 'duplicate')
+    (result.reason === undefined || result.reason === 'duplicate' || result.reason === 'existing_account') &&
+    isManagerCheck(result.managerCheck)
+}
+
+function isManagerCheck(value: unknown): boolean {
+  if (value === undefined) return true
+  if (!value || typeof value !== 'object') return false
+
+  const check = value as Record<string, unknown>
+  return check.status === 'existing' ||
+    (check.status === 'in_csv' && Number.isInteger(check.rowNumber)) ||
+    ((check.status === 'missing' || check.status === 'unavailable') && typeof check.message === 'string')
 }
 
 type IndexedImportRow = { values: UserImportValues; rowNumber: number }
@@ -259,12 +270,13 @@ function importRequestRows(organisationId: string, rows: IndexedImportRow[]) {
 export async function previewManagedUserImport(
   organisationId: string,
   rows: UserImportValues[],
+  skipExisting: boolean,
   signal?: AbortSignal,
 ): Promise<UserImportResult[]> {
   const { uniqueRows, duplicateResults } = partitionDuplicateImportRows(rows)
   const response = await adminUsersRequest<{ results?: unknown }>({
     method: 'POST',
-    body: { ...importRequestRows(organisationId, uniqueRows), validateOnly: true, previewOnly: true },
+    body: { ...importRequestRows(organisationId, uniqueRows), skipExisting, validateOnly: true, previewOnly: true },
     signal,
   }, ADMIN_USERS_IMPORT_ENDPOINT)
   const results = readImportResults(response?.results)
@@ -282,6 +294,7 @@ export async function previewManagedUserImport(
 export async function importManagedUsers(
   organisationId: string,
   rows: UserImportValues[],
+  skipExisting: boolean,
   onProgress?: UserImportProgressCallback,
 ): Promise<BulkUserImportResponse> {
   const requestImport = <T>(body: unknown) =>
@@ -293,6 +306,7 @@ export async function importManagedUsers(
   // all-or-nothing validation contract even though execution is batched.
   const validation = await requestImport<{ results?: UserImportResult[] }>({
     ...importRequestRows(organisationId, uniqueRows),
+    skipExisting,
     validateOnly: true,
   })
 
@@ -308,6 +322,7 @@ export async function importManagedUsers(
     priority(first.values.position) - priority(second.values.position) ||
     first.rowNumber - second.rowNumber,
   )
+  const managerCount = indexedRows.filter(({ values }) => priority(values.position) < 2).length
 
   const results: UserImportResult[] = [...skippedResults]
   onProgress?.({ completed: 0, total: rows.length, percentage: 0 })
@@ -321,18 +336,21 @@ export async function importManagedUsers(
     })
   })
 
-  for (let offset = 0; offset < indexedRows.length; offset += USER_IMPORT_BATCH_SIZE) {
-    const batch = indexedRows.slice(offset, offset + USER_IMPORT_BATCH_SIZE)
+  for (let offset = 0; offset < indexedRows.length;) {
+    const stageEnd = offset < managerCount ? managerCount : indexedRows.length
+    const batch = indexedRows.slice(offset, Math.min(offset + USER_IMPORT_BATCH_SIZE, stageEnd))
     const response = await requestImport<BulkUserImportResponse>({
       organisationId,
+      skipExisting,
       // Manager links are applied after every account exists, avoiding
       // cross-batch ordering failures in reporting chains.
       rows: batch.map(({ values }) => ({ ...values, managerEmail: '' })),
       rowNumbers: batch.map(({ rowNumber }) => rowNumber),
     })
     results.push(...response.results)
+    offset += batch.length
 
-    const completed = skippedResults.length + offset + batch.length
+    const completed = skippedResults.length + offset
     onProgress?.({
       completed,
       total: rows.length,
@@ -341,17 +359,21 @@ export async function importManagedUsers(
     })
   }
 
-  const managerRows = indexedRows.filter(({ values, rowNumber }) =>
-    values.managerEmail && results.some((result) =>
-      result.rowNumber === rowNumber && ['created', 'updated'].includes(result.status),
-    ),
-  )
+  const resultsByRow = new Map(results.map((result) => [result.rowNumber, result]))
+  const managerRows = indexedRows.filter(({ values, rowNumber }) => {
+    const result = resultsByRow.get(rowNumber)
+    return values.managerEmail && (
+      result?.status === 'created' || (!skipExisting && result?.status === 'updated')
+    )
+  })
   for (let offset = 0; offset < managerRows.length; offset += USER_IMPORT_BATCH_SIZE) {
     const batch = managerRows.slice(offset, offset + USER_IMPORT_BATCH_SIZE)
     const response = await requestImport<BulkUserImportResponse>({
       organisationId,
+      skipExisting,
       rows: batch.map(({ values }) => values),
       rowNumbers: batch.map(({ rowNumber }) => rowNumber),
+      ...(skipExisting && { createdUserIds: batch.map(({ rowNumber }) => resultsByRow.get(rowNumber)?.userId) }),
       linkManagersOnly: true,
     })
 
@@ -363,6 +385,7 @@ export async function importManagedUsers(
       if (importedResult) {
         importedResult.status = 'failed'
         importedResult.message = managerResult.message
+        importedResult.managerCheck = managerResult.managerCheck
       } else {
         results.push(managerResult)
       }
