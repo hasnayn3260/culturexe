@@ -1,3 +1,5 @@
+import { normalizeUserImportPhone } from '../../../../shared/userImportPhone.ts'
+
 import type {
   ParsedUserImportRow,
   UserImportColumn,
@@ -34,7 +36,6 @@ export type UserImportParseResult = {
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PHONE_PATTERN = /^[+\d][\d\s().-]{5,24}$/
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]+$/
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -141,14 +142,6 @@ function normalizeActive(value: string): boolean | null {
   return null
 }
 
-function normalizePhone(value: string): string {
-  const phone = value.trim()
-  if (!phone) return ''
-
-  const digits = phone.replace(/\D/g, '')
-  return phone.startsWith('+') ? `+${digits}` : digits
-}
-
 function emptyValues(): UserImportValues {
   return {
     fullName: '',
@@ -183,7 +176,8 @@ function validateRow(
   values.locationSite = (source.locationSite || '').trim()
   values.jobTitle = (source.jobTitle || '').trim()
   values.hireDate = (source.hireDate || '').trim()
-  values.phone = normalizePhone(source.phone || '')
+  const phone = normalizeUserImportPhone(source.phone || '')
+  values.phone = phone.value
   values.username = (source.username || '').trim().toLowerCase()
 
   const role = normalizeRole(source.role || '')
@@ -232,9 +226,7 @@ function validateRow(
   } else if (values.managerEmail === values.email) {
     errors.managerEmail = 'A user cannot be their own manager.'
   }
-  if (values.phone && !PHONE_PATTERN.test(values.phone)) {
-    errors.phone = 'Enter a valid phone number.'
-  }
+  if (phone.error) errors.phone = phone.error
   if (values.username) {
     if (values.username.length < 3 || values.username.length > 50) {
       errors.username = 'Username must be between 3 and 50 characters.'

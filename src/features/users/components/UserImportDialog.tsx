@@ -112,6 +112,7 @@ export default function UserImportDialog({
   const blockedRows = checkedResults?.filter((row) => row.status === 'failed') ?? []
   const managerBlockedRows = blockedRows.filter((row) => row.managerCheck)
   const otherBlockedRows = blockedRows.filter((row) => !row.managerCheck)
+  const invalidPhoneRows = preview?.rows.filter((row) => row.errors.phone) ?? []
   const createCount = checkedResults?.filter((row) => row.status === 'created').length ?? 0
   const updateCount = checkedResults?.filter((row) => row.status === 'updated').length ?? 0
   const importCount = createCount + updateCount
@@ -523,6 +524,22 @@ export default function UserImportDialog({
                   <LoaderCircle className="size-4 animate-spin" />
                   Checking accounts and manager references…
                 </p>
+              )}
+
+              {invalidPhoneRows.length > 0 && (
+                <Alert variant="destructive" className="border-[#F4B6AE] bg-[#FFF5F3]">
+                  <AlertCircle />
+                  <AlertDescription>
+                    <p className="font-semibold">
+                      Check phone numbers on {invalidPhoneRows.length} {invalidPhoneRows.length === 1 ? 'row' : 'rows'} before importing.
+                    </p>
+                    <ul className="mt-1 max-h-24 list-disc space-y-1 overflow-y-auto pl-5">
+                      {invalidPhoneRows.map((row) => (
+                        <li key={row.rowNumber}>Row {row.rowNumber} · {row.values.email} — {row.errors.phone}</li>
+                      ))}
+                    </ul>
+                  </AlertDescription>
+                </Alert>
               )}
 
               {(checkError || blockedRows.length > 0) && (

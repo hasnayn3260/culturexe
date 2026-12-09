@@ -203,7 +203,7 @@ export const USER_IMPORT_COLUMNS: UserImportColumn[] = [
     header: 'phone',
     label: 'Phone',
     required: false,
-    description: 'Optional employee phone number.',
+    description: 'Optional. Enter one phone number with its international country code.',
     example: '+27 11 555 0100',
     aliases: ['phone_number', 'mobile', 'mobile_number'],
   },

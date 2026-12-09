@@ -1,5 +1,6 @@
 import { createClient, type User } from '@supabase/supabase-js'
 
+import { normalizeUserImportPhone } from '../../shared/userImportPhone.js'
 import { describeError, normaliseApiPayload, stageError } from '../errors.js'
 import { queueTemporaryAccessEmail } from './onboardingEmailQueue.js'
 import { generateTemporaryPassword } from './temporaryPassword.js'
@@ -95,7 +96,6 @@ const POSITIONS = new Set<EmploymentPosition>([
   'Other',
 ])
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PHONE_PATTERN = /^[+\d][\d\s().-]{5,24}$/
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]+$/
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -179,14 +179,6 @@ function nullable(value: string): string | null {
   return value || null
 }
 
-function normalizePhone(value: string): string {
-  const phone = value.trim()
-  if (!phone) return ''
-
-  const digits = phone.replace(/\D/g, '')
-  return phone.startsWith('+') ? `+${digits}` : digits
-}
-
 function emailDomain(email: string): string {
   return email.slice(email.lastIndexOf('@') + 1).toLowerCase()
 }
@@ -236,7 +228,7 @@ function normalizeRow(value: unknown): ImportRow | null {
     hireDate: clean(row.hireDate),
     role: clean(row.role) as PlatformRole,
     active: row.active,
-    phone: normalizePhone(clean(row.phone)),
+    phone: clean(row.phone),
     username: clean(row.username).toLowerCase(),
   }
 }
@@ -249,9 +241,6 @@ function validateRow(values: ImportRow): string | null {
     return 'Enter a valid email address.'
   }
   if (!ROLES.has(values.role)) return 'Use client, organisation_owner or superadmin as the platform role.'
-  if (values.phone && !PHONE_PATTERN.test(values.phone)) {
-    return 'Enter a valid phone number.'
-  }
   if (values.username && (
     values.username.length < 3 ||
     values.username.length > 50 ||
@@ -483,7 +472,9 @@ async function prepareRows(
       continue
     }
 
-    let message = validateRow(values)
+    const phone = normalizeUserImportPhone(values.phone)
+    values.phone = phone.value
+    let message = phone.error ?? validateRow(values)
     const phoneKey = values.phone.replace(/\D/g, '')
     const authUser = authByEmail.get(values.email)
     const existingProfile = authUser
