@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **222 frontend source files**, **30 server TypeScript files**, **54 database migrations**, and **34 SQL validators**.
+The repository currently contains **223 frontend source files**, **33 server TypeScript files**, **57 database migrations**, and **35 SQL validators**.
 
 ## Technology Stack
 
@@ -131,7 +131,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `profile` | 8 | 2 | 5 | 0 | 1 |
 | `survey` | 23 | 2 | 10 | 5 | 2 |
 | `survey-templates` | 6 | 1 | 2 | 2 | 1 |
-| `users` | 14 | 1 | 6 | 1 | 1 |
+| `users` | 15 | 1 | 6 | 1 | 2 |
 
 ### Cross-feature imports
 
@@ -174,6 +174,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 | `/api/bug-reports` | `POST`, `GET`, `PATCH` | `api/bug-reports/index.ts` |
 | `/api/client-email-mfa` | Handler-defined | `api/client-email-mfa/index.ts` |
 | `/api/control-lists` | `GET`, `POST`, `PATCH` | `api/control-lists/index.ts` |
+| `/api/cron/onboarding-emails` | Handler-defined | `api/cron/onboarding-emails.ts` |
 | `/api/cron/survey-reminders` | Handler-defined | `api/cron/survey-reminders.ts` |
 | `/api/email/engagement` | Handler-defined | `api/email/engagement.ts` |
 | `/api/email/postmark` | Handler-defined | `api/email/postmark.ts` |
@@ -198,6 +199,8 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 | `/api/surveys/respondent-users` | `GET`, `POST` | `api/surveys/respondent-users.ts` |
 | `/api/users/import` | Handler-defined | `api/users/import.ts` |
 | `/api/users` | Handler-defined | `api/users/index.ts` |
+| `/api/users/onboarding` | Handler-defined | `api/users/onboarding.ts` |
+| `/api/users/onboardingEmailQueue` | Handler-defined | `api/users/onboardingEmailQueue.ts` |
 | `/api/users/temporaryPassword` | Handler-defined | `api/users/temporaryPassword.ts` |
 | `/api/users/username` | Handler-defined | `api/users/username.ts` |
 | `/api/webhooks/postmark` | Handler-defined | `api/webhooks/postmark.ts` |
@@ -210,7 +213,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 
 ## Database and Row-Level Security
 
-The migration history defines **28 detected application tables**, **28 RLS-enabled tables**, and **55 named policies**.
+The migration history defines **29 detected application tables**, **29 RLS-enabled tables**, and **55 named policies**.
 
 | Table | RLS enabled | Detected policies |
 | --- | --- | --- |
@@ -228,6 +231,7 @@ The migration history defines **28 detected application tables**, **28 RLS-enabl
 | `news_update_organisations` | Yes | 3 |
 | `news_update_views` | Yes | 5 |
 | `news_updates` | Yes | 3 |
+| `onboarding_email_queue` | Yes | 0 |
 | `organisation_control_values` | Yes | 0 |
 | `organisations` | Yes | 3 |
 | `profiles` | Yes | 4 |
@@ -253,6 +257,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.can_manage_result_themes`
 - `public.can_read_news_update`
 - `public.can_read_survey_engagement`
+- `public.claim_onboarding_email_jobs`
 - `public.client_email_mfa_verified`
 - `public.enforce_client_email_mfa`
 - `public.enforce_profile_privilege_lock`
@@ -283,6 +288,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.list_survey_review_comments`
 - `public.mark_all_home_notifications_read`
 - `public.mark_home_notification_read`
+- `public.protect_temporary_access_fields`
 - `public.record_survey_access`
 - `public.record_survey_email_event`
 - `public.record_survey_email_message`
@@ -300,6 +306,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.survey_accepting_responses`
 - `public.sync_organisation_control_values`
 - `public.sync_profile_control_values`
+- `public.temporary_access_state`
 - `public.touch_control_value`
 - `public.touch_organisation_control_value`
 - `public.update_updated_at`
@@ -314,6 +321,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `organisations_sync_control_values`
 - `profiles_privilege_lock`
 - `profiles_sync_control_values`
+- `protect_temporary_access_fields`
 - `survey_template_questions_set_updated_at`
 - `survey_templates_set_updated_at`
 - `validate_organisation_owner_assignment`
@@ -376,6 +384,9 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 | `20261209102000` | Google Places Backend Usage Cap | `supabase/migrations/20261209102000_google_places_backend_usage_cap.sql` |
 | `20261209130000` | Organisation Control Lists | `supabase/migrations/20261209130000_organisation_control_lists.sql` |
 | `20261209140000` | Global Control Lists | `supabase/migrations/20261209140000_global_control_lists.sql` |
+| `20261209150000` | Onboarding Email Queue | `supabase/migrations/20261209150000_onboarding_email_queue.sql` |
+| `20261209151000` | Validate Onboarding Email Queue | `supabase/migrations/20261209151000_validate_onboarding_email_queue.sql` |
+| `20261209152000` | Expire Temporary Access | `supabase/migrations/20261209152000_expire_temporary_access.sql` |
 
 ## Email and Webhook Surfaces
 
@@ -475,7 +486,7 @@ Only environment-variable names are documented. Values and secrets are never rea
 
 ## Tests and Database Validators
 
-The repository contains **48 detected automated test or validator files**.
+The repository contains **49 detected automated test or validator files**.
 
 ### Application tests
 
@@ -531,20 +542,21 @@ The repository contains **48 detected automated test or validator files**.
 | Superadmin Client Preview | `supabase/validators/validate_superadmin_client_preview.sql` |
 | Superadmin Impersonation | `supabase/validators/validate_superadmin_impersonation.sql` |
 | Survey Engagement Analytics | `supabase/validators/validate_survey_engagement_analytics.sql` |
+| Temporary Access Expiry | `supabase/validators/validate_temporary_access_expiry.sql` |
 | Track Unique Repeat Survey Access | `supabase/validators/validate_track_unique_repeat_survey_access.sql` |
 
 ## Source Inventory
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 222 |
+| Frontend source files | 223 |
 | Feature modules | 17 |
-| Server TypeScript files | 30 |
-| Supabase migrations | 54 |
-| Supabase validators | 34 |
-| Database tables detected | 28 |
-| Database functions detected | 55 |
-| Database triggers detected | 10 |
+| Server TypeScript files | 33 |
+| Supabase migrations | 57 |
+| Supabase validators | 35 |
+| Database tables detected | 29 |
+| Database functions detected | 58 |
+| Database triggers detected | 11 |
 | Environment keys detected | 44 |
 | Error codes detected | 25 |
 

@@ -12,9 +12,27 @@ export type EmploymentPosition =
   | 'Contractor'
   | 'Other'
 
-export type UserStatus = 'active' | 'inactive'
+export const USER_STATUS_LABELS = {
+  active: 'Active',
+  pending: 'Pending verification',
+  inactive: 'Inactive',
+} as const
+
+export type UserStatus = keyof typeof USER_STATUS_LABELS
 export type UserStatusFilter = 'all' | UserStatus
 export type SortDirection = 'asc' | 'desc'
+
+export const USER_ONBOARDING_LABELS = {
+  access_email_pending: 'Access email pending',
+  awaiting_sign_in: 'Awaiting first sign-in',
+  password_change_required: 'Password change required',
+  access_expired: 'Temporary access expired',
+  verified: 'Verified',
+  signed_in: 'Signed in',
+  unconfirmed: 'Sign-in unconfirmed',
+} as const
+
+export type UserOnboardingStatus = keyof typeof USER_ONBOARDING_LABELS
 
 export type OrganisationReference = {
   id: string
@@ -61,6 +79,7 @@ export type ManagedUser = {
   hireDate: string | null
   username: string | null
   mustChangePassword: boolean
+  onboardingStatus: UserOnboardingStatus
 
   providers: string[]
   providerType: string | null
@@ -68,6 +87,15 @@ export type ManagedUser = {
   emailConfirmedAt: string | null
   profileCreatedAt: string | null
   lastSignInAt: string | null
+}
+
+export function getUserStatus(user: Pick<ManagedUser, 'active' | 'onboardingStatus'>): UserStatus {
+  if (!user.active) return 'inactive'
+  return user.onboardingStatus === 'verified' ? 'active' : 'pending'
+}
+
+export function hasNeverSignedIn(user: Pick<ManagedUser, 'lastSignInAt' | 'onboardingStatus'>): boolean {
+  return !user.lastSignInAt && user.onboardingStatus !== 'verified'
 }
 
 /** Values shared by both the create-user and edit-user dialogs. */
@@ -99,6 +127,7 @@ export type UserFilters = {
   organisationId: string
   role: PlatformRole | 'all'
   status: UserStatusFilter
+  onboarding: UserOnboardingStatus | 'all' | 'never_signed_in'
   department: string
   branch: string
 }
@@ -119,6 +148,8 @@ export type UserSortKey =
   | 'username'
   | 'role'
   | 'active'
+  | 'verified'
+  | 'onboardingStatus'
   | 'providers'
   | 'providerType'
   | 'authCreatedAt'
@@ -138,6 +169,7 @@ export const DEFAULT_USER_FILTERS: UserFilters = {
   organisationId: 'all',
   role: 'all',
   status: 'all',
+  onboarding: 'all',
   department: 'all',
   branch: 'all',
 }

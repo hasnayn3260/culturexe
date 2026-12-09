@@ -41,19 +41,21 @@ type UserActionDialogProps = {
 
 const content = {
   activate: {
-    title: 'Activate this user?',
+    title: 'Enable sign-in for this user?',
     description:
-      'The user will be allowed to sign in and access the platform again.',
-    confirmLabel: 'Activate user',
+      'The user can sign in and complete any remaining verification steps.',
+    confirmLabel: 'Enable sign-in',
+    successMessage: 'Sign-in enabled.',
     icon: CircleCheck,
     iconClassName: 'bg-[#E7F9F7] text-[#087C72]',
     buttonClassName: 'bg-[#1BBFB0] text-white hover:bg-[#16A99C]',
   },
   deactivate: {
-    title: 'Deactivate this user?',
+    title: 'Disable sign-in for this user?',
     description:
       'The account will be blocked from signing in. The profile and survey records will remain available.',
-    confirmLabel: 'Deactivate user',
+    confirmLabel: 'Disable sign-in',
+    successMessage: 'Sign-in disabled.',
     icon: CircleOff,
     iconClassName: 'bg-[#FFF4E8] text-[#C87922]',
     buttonClassName: 'bg-[#C87922] text-white hover:bg-[#AD671C]',
@@ -63,6 +65,7 @@ const content = {
     description:
       'This removes the authentication account and profile. This action cannot be undone, although existing survey records are not deleted.',
     confirmLabel: 'Delete permanently',
+    successMessage: 'User deleted successfully.',
     icon: Trash2,
     iconClassName: 'bg-[#FFF0EE] text-[#D94A3A]',
     buttonClassName: 'bg-[#D94A3A] text-white hover:bg-[#C33D2F]',
@@ -71,6 +74,7 @@ const content = {
   title: string
   description: string
   confirmLabel: string
+  successMessage: string
   icon: typeof AlertTriangle
   iconClassName: string
   buttonClassName: string
@@ -111,7 +115,7 @@ export default function UserActionDialog({
 
     try {
       await onConfirm(user, action)
-      showToast(`User ${action === 'delete' ? 'deleted' : `${action}d`} successfully.`)
+      showToast(details.successMessage)
       onOpenChange(false)
     } catch (requestError) {
       const message = requestError instanceof Error

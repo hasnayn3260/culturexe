@@ -153,7 +153,7 @@ These rules were established repeatedly during the project:
 18. Archive operations are reversible. Excluding archived test statistics happens only when the user checks the explicit option.
 19. Postmark message bodies/content are not needed for engagement analytics and should not be stored.
 20. Privacy-sensitive client/owner analytics are aggregate-only and use a minimum respondent threshold of five.
-21. Validators must return `PASS` with `issue_count = 0` before a database change is considered verified.
+21. Every new or amended migration must ship with its matching, read-only verification SQL. Give the user the runnable verification SQL with the migration, including when the migration has only been tested locally. Report the expected result and where it was actually run. Every check must report `PASS` with `issue_count = 0` before the migration is considered verified in that environment.
 22. “In review” means implementation is finished and the project lead now needs to review it. Do not label unfinished work “in review.”
 23. The user has explicitly deferred acceptance testing. Focus on implementation unless acceptance testing is requested.
 24. Never infer authority to build Project Planning & Strategy in CultureXe; it belongs to the StratXe product.
@@ -706,7 +706,7 @@ Before finishing the next task, the agent should:
 2. State what existing behavior was deliberately preserved.
 3. Run proportionate verification.
 4. Report any migration the user still needs to apply.
-5. Provide the matching validator and expected all-PASS result.
+5. Send the runnable verification SQL for every migration along with the migration itself, and state the expected all-PASS result.
 6. Avoid generic success claims if only part of the flow was tested.
 7. Update `docs/implementation-notes.md` or this handover when a material architectural decision changes.
 8. Regenerate `docs/application.md` when architecture-visible code changes require it.

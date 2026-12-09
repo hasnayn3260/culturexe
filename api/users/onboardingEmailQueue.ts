@@ -182,13 +182,14 @@ export async function processTemporaryAccessEmailQueue(
       // A new password is issued for every delivery attempt, so the password in
       // the first successfully delivered email is always the active password.
       const temporaryPassword = generateTemporaryPassword()
+      const { to, model } = await templateModel(admin, profile, temporaryPassword)
       const { error: passwordError } = await admin.auth.admin.updateUserById(
         job.user_id,
         { password: temporaryPassword },
       )
       if (passwordError) throw passwordError
 
-      const { to, model } = await templateModel(admin, profile, temporaryPassword)
+      const issuedAt = new Date().toISOString()
       const messageId = await sendTemporaryAccessEmail({ to, model })
       const sentAt = new Date().toISOString()
 
@@ -196,7 +197,7 @@ export async function processTemporaryAccessEmailQueue(
         .from('profiles')
         .update({
           must_change_password: true,
-          temporary_password_issued_at: sentAt,
+          temporary_password_issued_at: issuedAt,
           onboarding_completed_at: null,
           onboarding_email_message_id: messageId,
           onboarding_email_sent_at: sentAt,

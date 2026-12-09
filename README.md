@@ -238,8 +238,10 @@ committing it.
 
 ### Validate a database migration
 
-Run the validator paired with the migration after pushing it. Validators are
-read-only and every row must return `PASS` with `issue_count = 0`.
+Include matching, read-only verification SQL with every new or amended migration.
+Share the runnable verification SQL alongside the migration. Run it after
+pushing the migration and record where it ran. Every row must return `PASS`
+with `issue_count = 0`.
 
 ```bash
 # Run one validator against the linked project

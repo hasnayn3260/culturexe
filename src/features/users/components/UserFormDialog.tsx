@@ -531,10 +531,10 @@ export default function UserFormDialog({
             <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#DCE4EE] bg-[#F8FAFC] px-4 py-3 sm:col-span-2">
               <span>
                 <span className="block text-sm font-semibold text-[#0D1F3C]">
-                  Active account
+                  Allow sign-in
                 </span>
                 <span className="mt-0.5 block text-xs text-[#8A9BB0]">
-                  Inactive users cannot sign in to the platform.
+                  Users with sign-in disabled cannot access the platform.
                 </span>
               </span>
               <input

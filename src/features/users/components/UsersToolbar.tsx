@@ -9,7 +9,7 @@ import type {
   OrganisationReference,
   UserFilters,
 } from '../types'
-import { DEFAULT_USER_FILTERS } from '../types'
+import { DEFAULT_USER_FILTERS, USER_ONBOARDING_LABELS, USER_STATUS_LABELS } from '../types'
 import { downloadUserImportTemplate } from '../import/downloadUserImportTemplate'
 
 type UsersToolbarProps = {
@@ -55,6 +55,7 @@ export default function UsersToolbar({
     filters.organisationId !== DEFAULT_USER_FILTERS.organisationId ||
     filters.role !== DEFAULT_USER_FILTERS.role ||
     filters.status !== DEFAULT_USER_FILTERS.status ||
+    filters.onboarding !== DEFAULT_USER_FILTERS.onboarding ||
     filters.department !== DEFAULT_USER_FILTERS.department ||
     filters.branch !== DEFAULT_USER_FILTERS.branch
 
@@ -164,11 +165,26 @@ export default function UsersToolbar({
           onChange={(event) =>
             update('status', event.target.value as UserFilters['status'])}
           aria-label="Filter by account status"
-          className={`${selectClassName} w-[130px]`}
+          className={`${selectClassName} w-[165px]`}
         >
           <option value="all">All statuses</option>
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
+          {Object.entries(USER_STATUS_LABELS).map(([status, label]) => (
+            <option key={status} value={status}>{label}</option>
+          ))}
+        </select>
+
+        <select
+          value={filters.onboarding}
+          onChange={(event) =>
+            update('onboarding', event.target.value as UserFilters['onboarding'])}
+          aria-label="Filter by onboarding status"
+          className={`${selectClassName} w-[190px]`}
+        >
+          <option value="all">All onboarding statuses</option>
+          <option value="never_signed_in">Never signed in</option>
+          {Object.entries(USER_ONBOARDING_LABELS).map(([status, label]) => (
+            <option key={status} value={status}>{label}</option>
+          ))}
         </select>
 
         <select

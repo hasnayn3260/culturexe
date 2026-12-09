@@ -7,6 +7,7 @@ import {
   checkImpersonation,
   endImpersonation,
 } from '../features/impersonation/impersonationClient'
+import { saveTemporaryAccessPassword } from '../features/users/services/temporaryAccessClient'
 
 const IMPERSONATION_STORAGE_KEY = 'culturexe:impersonation-session'
 const PROFILE_RETRY_DELAYS_MS = [0, 350, 1000]
@@ -294,12 +295,14 @@ export function AuthProvider({ children }) {
       onboarding_completed_at,
       onboarding_email_message_id,
       onboarding_email_sent_at,
+      onboarding_password_change_claimed_at,
       ...safeUpdates
     } = updates || {}
     void role; void org_id; void active; void id; void email
     void must_change_password; void temporary_password_issued_at
     void onboarding_completed_at; void onboarding_email_message_id
     void onboarding_email_sent_at
+    void onboarding_password_change_claimed_at
     const { data, error } = await supabase
       .from('profiles').update(safeUpdates).eq('id', user.id).select().single()
     if (error) throw error
@@ -315,49 +318,18 @@ export function AuthProvider({ children }) {
   }
 
   async function updatePassword(newPassword) {
+    if (profile?.must_change_password) return completeTemporaryPasswordChange(newPassword)
     validatePassword(newPassword)
     const { error } = await supabase.auth.updateUser({ password: newPassword })
     if (error) throw error
-
-    if (user && profile?.must_change_password) {
-      const { data, error: profileError } = await supabase
-        .from('profiles')
-        .update({
-          must_change_password: false,
-          temporary_password_issued_at: null,
-          onboarding_completed_at: new Date().toISOString(),
-        })
-        .eq('id', user.id)
-        .select()
-        .single()
-      if (profileError) throw profileError
-      setProfile(data)
-    }
   }
 
   async function completeTemporaryPasswordChange(newPassword) {
     if (!user) throw new Error('Not authenticated')
     validatePassword(newPassword)
 
-    const { error: passwordError } = await supabase.auth.updateUser({
-      password: newPassword,
-    })
-    if (passwordError) throw passwordError
-
-    const { data, error: profileError } = await supabase
-      .from('profiles')
-      .update({
-        must_change_password: false,
-        temporary_password_issued_at: null,
-        onboarding_completed_at: new Date().toISOString(),
-      })
-      .eq('id', user.id)
-      .select()
-      .single()
-
-    if (profileError) throw profileError
-    setProfile(data)
-    return data
+    await saveTemporaryAccessPassword(newPassword)
+    await loadProfile(user)
   }
 
   async function signOut() {

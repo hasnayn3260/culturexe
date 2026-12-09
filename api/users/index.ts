@@ -1,5 +1,6 @@
 import { createClient, type User } from '@supabase/supabase-js'
 
+import type { UserOnboardingStatus } from '../../src/features/users/types.js'
 import { describeError, normaliseApiPayload } from '../errors.js'
 import { queueTemporaryAccessEmail } from './onboardingEmailQueue.js'
 import { generateTemporaryPassword } from './temporaryPassword.js'
@@ -58,6 +59,12 @@ type ProfileRow = {
   onboarding_completed_at: string | null
   onboarding_email_message_id: string | null
   onboarding_email_sent_at: string | null
+}
+
+type ImpersonationWindow = {
+  started_at: string
+  expires_at: string
+  ended_at: string | null
 }
 
 type OrganisationRow = {
@@ -349,11 +356,52 @@ function providerNames(user: User): string[] {
     : []
 }
 
+function overlapsImpersonation(timestamp: string, windows: ImpersonationWindow[]) {
+  const time = Date.parse(timestamp)
+  return windows.some((window) => {
+    const end = Math.min(
+      Date.parse(window.expires_at),
+      window.ended_at ? Date.parse(window.ended_at) : Infinity,
+    )
+    return time >= Date.parse(window.started_at) && time <= end
+  })
+}
+
+function getOnboardingStatus(
+  user: User,
+  profile: ProfileRow | undefined,
+  windows: ImpersonationWindow[],
+): UserOnboardingStatus {
+  const lastSignInAt = user.last_sign_in_at
+  const mustChangePassword = profile?.must_change_password === true
+  const completedAt = profile?.onboarding_completed_at
+
+  // A completion recorded before an administrator's later sign-in still counts.
+  if (!mustChangePassword && completedAt) {
+    return overlapsImpersonation(completedAt, windows) ? 'unconfirmed' : 'verified'
+  }
+
+  const emailSentAt = profile?.onboarding_email_sent_at
+  if (mustChangePassword && emailSentAt && Date.parse(emailSentAt) + 30 * 24 * 60 * 60_000 <= Date.now()) {
+    return 'access_expired'
+  }
+
+  if (lastSignInAt) {
+    if (overlapsImpersonation(lastSignInAt, windows)) return 'unconfirmed'
+    return mustChangePassword ? 'password_change_required' : 'signed_in'
+  }
+
+  return mustChangePassword && !emailSentAt
+    ? 'access_email_pending'
+    : 'awaiting_sign_in'
+}
+
 function managedUser(
   user: User,
   profile: ProfileRow | undefined,
   organisations: Map<string, OrganisationRow>,
   profiles: Map<string, ProfileRow>,
+  impersonationWindows: ImpersonationWindow[],
 ) {
   const organisation = profile?.org_id
     ? organisations.get(profile.org_id) || null
@@ -394,6 +442,7 @@ function managedUser(
     emailConfirmedAt: user.email_confirmed_at || null,
     profileCreatedAt: profile?.created_at || null,
     lastSignInAt: user.last_sign_in_at || null,
+    onboardingStatus: getOnboardingStatus(user, profile, impersonationWindows),
   }
 }
 
@@ -401,11 +450,12 @@ async function getManagedUser(
   admin: ReturnType<typeof createAdminClient>,
   id: string,
 ) {
-  const [{ data: authData, error: authError }, profileResult, orgResult] =
+  const [{ data: authData, error: authError }, profileResult, orgResult, impersonations] =
     await Promise.all([
       admin.auth.admin.getUserById(id),
       admin.from('profiles').select('*').eq('id', id).maybeSingle(),
       admin.from('organisations').select('id, name'),
+      listImpersonationWindows(admin, id),
     ])
 
   if (authError) throw authError
@@ -431,7 +481,13 @@ async function getManagedUser(
     ((orgResult.data || []) as OrganisationRow[]).map((org) => [org.id, org]),
   )
 
-  return managedUser(authData.user, profile || undefined, organisationMap, profileMap)
+  return managedUser(
+    authData.user,
+    profile || undefined,
+    organisationMap,
+    profileMap,
+    impersonations.get(id) ?? [],
+  )
 }
 
 async function ensureReferences(
@@ -575,18 +631,55 @@ async function ensureNotLastSuperadmin(
   if ((count || 0) <= 1) throw new Error('The last active super-admin cannot be removed.')
 }
 
+const USER_PAGE_SIZE = 1000
+
+async function listProfiles(admin: ReturnType<typeof createAdminClient>) {
+  const profiles: ProfileRow[] = []
+  for (let offset = 0; ; offset += USER_PAGE_SIZE) {
+    const { data, error } = await admin.from('profiles').select('*')
+      .order('id').range(offset, offset + USER_PAGE_SIZE - 1)
+    if (error) throw error
+    profiles.push(...(data as ProfileRow[]))
+    if (data.length < USER_PAGE_SIZE) return profiles
+  }
+}
+
+async function listImpersonationWindows(
+  admin: ReturnType<typeof createAdminClient>,
+  userId?: string,
+) {
+  const windowsByUser = new Map<string, ImpersonationWindow[]>()
+
+  for (let offset = 0; ; offset += USER_PAGE_SIZE) {
+    const query = admin.from('impersonation_sessions')
+      .select('target_user_id, started_at, expires_at, ended_at')
+      .or('end_reason.is.null,end_reason.neq.start_failed')
+      .order('id').range(offset, offset + USER_PAGE_SIZE - 1)
+    if (userId) query.eq('target_user_id', userId)
+    const { data, error } = await query
+    if (error) throw error
+
+    for (const { target_user_id, ...window } of data) {
+      const windows = windowsByUser.get(target_user_id) ?? []
+      windows.push(window)
+      windowsByUser.set(target_user_id, windows)
+    }
+    if (data.length < USER_PAGE_SIZE) return windowsByUser
+  }
+}
+
 async function handleGet(admin: ReturnType<typeof createAdminClient>) {
-  const [authUsers, profilesResult, organisationsResult] = await Promise.all([
+  const [authUsers, profiles, organisationsResult, impersonations] = await Promise.all([
     listAllAuthUsers(admin),
-    admin.from('profiles').select('*'),
+    listProfiles(admin),
     admin.from('organisations').select('id, name'),
+    listImpersonationWindows(admin),
   ])
 
-  if (profilesResult.error) throw profilesResult.error
   if (organisationsResult.error) throw organisationsResult.error
 
   const profileMap = new Map(
-    ((profilesResult.data || []) as ProfileRow[]).map((profile) => [profile.id, profile]),
+    profiles.map((profile) => [profile.id, profile]),
   )
   const organisationMap = new Map(
     ((organisationsResult.data || []) as OrganisationRow[])
@@ -595,7 +688,13 @@ async function handleGet(admin: ReturnType<typeof createAdminClient>) {
 
   return json({
     users: authUsers.map((user) =>
-      managedUser(user, profileMap.get(user.id), organisationMap, profileMap)),
+      managedUser(
+        user,
+        profileMap.get(user.id),
+        organisationMap,
+        profileMap,
+        impersonations.get(user.id) ?? [],
+      )),
   })
 }
 

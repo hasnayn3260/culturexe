@@ -1,10 +1,28 @@
 import supabase from '@/lib/supabaseClient'
-import { CultureXeClientError, type ApiErrorBody } from '@/lib/errors/normaliseClientError'
+import { CultureXeClientError } from '@/lib/errors/normaliseClientError'
 import type { ControlListKind, ControlListValue } from '../types'
 
 const ENDPOINT = '/api/control-lists'
 
-type ResponseBody = { values: ControlListValue[] }
+const UNAVAILABLE = 'Control-list management is temporarily unavailable.'
+
+function invalidResponse() {
+  return new CultureXeClientError({
+    code: 'CXE-SRV-001',
+    error: 'The control-list API returned an unexpected response.',
+  }, 502, UNAVAILABLE)
+}
+
+function isControlValue(value: unknown): value is ControlListValue {
+  if (!value || typeof value !== 'object') return false
+  const record = value as Record<string, unknown>
+  return typeof record.id === 'string' &&
+    (record.kind === 'department' || record.kind === 'job_title') &&
+    typeof record.value === 'string' &&
+    typeof record.active === 'boolean' &&
+    typeof record.createdAt === 'string' &&
+    typeof record.updatedAt === 'string'
+}
 
 async function token() {
   const { data: { session }, error } = await supabase.auth.getSession()
@@ -12,8 +30,8 @@ async function token() {
   return session.access_token
 }
 
-async function request<T>(path = '', options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${ENDPOINT}${path}`, {
+async function request(options: RequestInit): Promise<Record<string, unknown>> {
+  const response = await fetch(ENDPOINT, {
     ...options,
     headers: {
       Authorization: `Bearer ${await token()}`,
@@ -21,24 +39,29 @@ async function request<T>(path = '', options: RequestInit = {}): Promise<T> {
       ...options.headers,
     },
   })
-  const body = await response.json().catch(() => null) as ApiErrorBody | T | null
-  if (!response.ok) throw new CultureXeClientError(body, response.status, 'Control-list management is temporarily unavailable.')
-  return body as T
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) throw new CultureXeClientError(body, response.status, UNAVAILABLE)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalidResponse()
+  return body as Record<string, unknown>
 }
 
 export async function listControlValues(signal?: AbortSignal) {
-  return (await request<ResponseBody>('', { signal })).values
+  const { values } = await request({ signal })
+  if (!Array.isArray(values) || !values.every(isControlValue)) throw invalidResponse()
+  return values
 }
 
-export async function createControlValue(kind: ControlListKind, value: string) {
-  return (await request<{ value: ControlListValue }>('', {
-    method: 'POST', body: JSON.stringify({ kind, value }),
-  })).value
+async function saveControlValue(method: 'POST' | 'PATCH', body: object) {
+  const { value } = await request({ method, body: JSON.stringify(body) })
+  if (!isControlValue(value)) throw invalidResponse()
+  return value
 }
 
-export async function updateControlValue(id: string, changes: { value?: string; active?: boolean }) {
-  return (await request<{ value: ControlListValue }>('', {
-    method: 'PATCH', body: JSON.stringify({ id, ...changes }),
-  })).value
+export function createControlValue(kind: ControlListKind, value: string) {
+  return saveControlValue('POST', { kind, value })
+}
+
+export function updateControlValue(id: string, changes: { value?: string; active?: boolean }) {
+  return saveControlValue('PATCH', { id, ...changes })
 }
 

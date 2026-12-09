@@ -31,9 +31,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 import type {
   ManagedUser,
+  UserOnboardingStatus,
   UserSort,
   UserSortKey,
 } from '../types'
+import { getUserStatus, USER_ONBOARDING_LABELS, USER_STATUS_LABELS } from '../types'
 
 type UsersTableProps = {
   users: ManagedUser[]
@@ -98,6 +100,22 @@ function initials(user: ManagedUser): string {
   return result || '?'
 }
 
+const onboardingBadgeTones: Record<UserOnboardingStatus, string> = {
+  access_email_pending: 'border-[#E6D7A8] bg-[#FFFCF2] text-[#765F20]',
+  awaiting_sign_in: 'border-[#DCE3EA] bg-[#F3F5F7] text-[#526A88]',
+  password_change_required: 'border-[#E6D7A8] bg-[#FFFCF2] text-[#765F20]',
+  access_expired: 'border-[#F4B6AE] bg-[#FFF5F3] text-[#C33D2F]',
+  verified: 'border-[#9FE4DD] bg-[#E7F9F7] text-[#087C72]',
+  signed_in: 'border-[#CFE0EE] bg-[#F4F8FC] text-[#365473]',
+  unconfirmed: 'border-[#DCE3EA] bg-[#F3F5F7] text-[#526A88]',
+}
+
+const accountBadgeTones = {
+  active: 'border-[#9FE4DD] bg-[#E7F9F7] text-[#087C72]',
+  pending: 'border-[#E6D7A8] bg-[#FFFCF2] text-[#765F20]',
+  inactive: 'border-[#DCE3EA] bg-[#F3F5F7] text-[#526A88]',
+}
+
 const columns: Column[] = [
   {
     id: 'fullName',
@@ -133,6 +151,35 @@ const columns: Column[] = [
         )}
       </div>
     ),
+  },
+  {
+    id: 'onboardingStatus',
+    label: 'Onboarding',
+    width: 'min-w-[185px]',
+    render: (user) => (
+      <Badge variant="outline" className={onboardingBadgeTones[user.onboardingStatus]}>
+        {USER_ONBOARDING_LABELS[user.onboardingStatus]}
+      </Badge>
+    ),
+  },
+  {
+    id: 'verified',
+    label: 'Verified',
+    width: 'min-w-[100px]',
+    render: (user) => user.onboardingStatus === 'verified' ? 'Yes' : 'No',
+  },
+  {
+    id: 'active',
+    label: 'Status',
+    width: 'min-w-[168px]',
+    render: (user) => {
+      const status = getUserStatus(user)
+      return (
+        <Badge variant="outline" className={accountBadgeTones[status]}>
+          {USER_STATUS_LABELS[status]}
+        </Badge>
+      )
+    },
   },
   {
     id: 'phone',
@@ -202,28 +249,6 @@ const columns: Column[] = [
           : user.role === 'organisation_owner'
             ? 'Organisation owner'
             : display(user.role)}
-      </Badge>
-    ),
-  },
-  {
-    id: 'active',
-    label: 'Status',
-    width: 'min-w-[120px]',
-    render: (user) => (
-      <Badge
-        variant="outline"
-        className={
-          user.active
-            ? 'border-[#9FE4DD] bg-[#E7F9F7] text-[#087C72]'
-            : 'border-[#DCE3EA] bg-[#F3F5F7] text-[#6D7D90]'
-        }
-      >
-        <span
-          className={`size-1.5 rounded-full ${
-            user.active ? 'bg-[#1BBFB0]' : 'bg-[#94A3B8]'
-          }`}
-        />
-        {user.active ? 'Active' : 'Inactive'}
       </Badge>
     ),
   },
@@ -493,7 +518,7 @@ export default function UsersTable({
                               className="gap-2 rounded-lg px-2 py-2 text-[13px] focus:bg-[#F3F8FA] focus:text-[#0D1F3C]"
                             >
                               <CircleOff className="text-[#4A6380]" />
-                              Deactivate
+                              Disable sign-in
                             </DropdownMenuItem>
                           ) : (
                             <DropdownMenuItem
@@ -501,7 +526,7 @@ export default function UsersTable({
                               className="gap-2 rounded-lg px-2 py-2 text-[13px] focus:bg-[#F3F8FA] focus:text-[#0D1F3C]"
                             >
                               <CircleCheck className="text-[#087C72]" />
-                              Activate
+                              Enable sign-in
                             </DropdownMenuItem>
                           )}
                         </DropdownMenuGroup>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { Navigate, useNavigate, Link } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 import supabase from '../lib/supabaseClient'
 import { useAuth } from '../hooks/useAuth'
@@ -8,7 +8,7 @@ import { getPasswordValidationError } from '../lib/passwordPolicy'
 
 export default function ResetPassword() {
   const navigate = useNavigate()
-  const { updatePassword } = useAuth()
+  const { updatePassword, loading, profile } = useAuth()
 
   const [ready,       setReady]       = useState(false)  // recovery session active
   const [invalid,     setInvalid]     = useState(false)  // link expired/bad
@@ -60,6 +60,10 @@ export default function ResetPassword() {
     }
   }
 
+  if (ready && profile?.must_change_password) {
+    return <Navigate to="/change-temporary-password" replace />
+  }
+
   return (
     <div style={{ minHeight: '100vh', background: '#F2F7FA', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Plus Jakarta Sans', sans-serif", padding: '24px' }}>
       <style>{`@keyframes spin { to { transform: rotate(360deg); } } @keyframes cb-progress { from { width: 0 } to { width: 100% } }`}</style>
@@ -91,7 +95,7 @@ export default function ResetPassword() {
         )}
 
         {/* Reset form */}
-        {ready && !done && (
+        {ready && !done && !loading && (
           <>
             <h1 style={{ fontSize: 24, fontWeight: 800, color: '#0D1F3C', letterSpacing: '-0.4px', marginBottom: 8 }}>Set new password</h1>
             <p style={{ fontSize: 14, color: '#4A6380', lineHeight: 1.6, marginBottom: 28 }}>Choose a strong password for your account.</p>

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   ShieldCheck,
   UserCheck,
   UserRound,
@@ -36,7 +37,14 @@ import type {
   UserSort,
   UserSortKey,
 } from '../types'
-import { DEFAULT_USER_FILTERS, DEFAULT_USER_SORT } from '../types'
+import {
+  DEFAULT_USER_FILTERS,
+  DEFAULT_USER_SORT,
+  getUserStatus,
+  hasNeverSignedIn,
+  USER_STATUS_LABELS,
+  USER_ONBOARDING_LABELS,
+} from '../types'
 
 function searchableText(user: ManagedUser): string {
   return [
@@ -78,7 +86,9 @@ function sortValue(user: ManagedUser, key: UserSortKey): string | number {
     case 'hireDate': return user.hireDate || ''
     case 'username': return user.username || ''
     case 'role': return user.role || ''
-    case 'active': return user.active ? 1 : 0
+    case 'active': return USER_STATUS_LABELS[getUserStatus(user)]
+    case 'verified': return user.onboardingStatus === 'verified' ? 1 : 0
+    case 'onboardingStatus': return USER_ONBOARDING_LABELS[user.onboardingStatus]
     case 'providers': return user.providers.join(', ')
     case 'providerType': return user.providerType || ''
     case 'authCreatedAt': return user.authCreatedAt || ''
@@ -211,7 +221,13 @@ export default function UsersPage() {
         ) return false
         if (
           effectiveFilters.status !== 'all' &&
-          user.active !== (effectiveFilters.status === 'active')
+          getUserStatus(user) !== effectiveFilters.status
+        ) return false
+        if (effectiveFilters.onboarding === 'never_signed_in') {
+          if (!hasNeverSignedIn(user)) return false
+        } else if (
+          effectiveFilters.onboarding !== 'all' &&
+          user.onboardingStatus !== effectiveFilters.onboarding
         ) return false
         if (
           effectiveFilters.department !== 'all' &&
@@ -228,8 +244,13 @@ export default function UsersPage() {
 
   const stats = useMemo(() => ({
     total: organisationScopedUsers.length,
-    active: organisationScopedUsers.filter((user) => user.active).length,
-    inactive: organisationScopedUsers.filter((user) => !user.active).length,
+    active: organisationScopedUsers.filter((user) => getUserStatus(user) === 'active').length,
+    pending: organisationScopedUsers.filter((user) => getUserStatus(user) === 'pending').length,
+    inactive: organisationScopedUsers.filter((user) => getUserStatus(user) === 'inactive').length,
+    verified: organisationScopedUsers.filter(
+      (user) => user.onboardingStatus === 'verified',
+    ).length,
+    neverSignedIn: organisationScopedUsers.filter(hasNeverSignedIn).length,
     superadmins: organisationScopedUsers.filter(
       (user) => user.role === 'superadmin',
     ).length,
@@ -318,8 +339,11 @@ export default function UsersPage() {
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
         <StatCard label="Total users" value={stats.total} icon={UserRound} tone="blue" />
         <StatCard label="Active" value={stats.active} icon={UserCheck} tone="teal" />
+        <StatCard label="Pending verification" value={stats.pending} icon={Clock} tone="grey" />
         <StatCard label="Inactive" value={stats.inactive} icon={UserX} tone="grey" />
         <StatCard label="Super admins" value={stats.superadmins} icon={ShieldCheck} tone="navy" />
+        <StatCard label="Verified users" value={stats.verified} icon={CheckCircle2} tone="teal" />
+        <StatCard label="Never signed in" value={stats.neverSignedIn} icon={Clock} tone="grey" />
       </div>
 
       {pageError && (
