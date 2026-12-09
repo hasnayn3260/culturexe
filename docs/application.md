@@ -75,6 +75,7 @@ The repository currently contains **223 frontend source files**, **33 server Typ
 | `tailwindcss` | `^4.3.5` | Runtime |
 | `tw-animate-css` | `^1.4.0` | Runtime |
 | `@eslint/js` | `^9.39.4` | Development |
+| `@types/node` | `^25.6.0` | Development |
 | `@types/react` | `^19.2.14` | Development |
 | `@types/react-dom` | `^19.2.3` | Development |
 | `@vitejs/plugin-react` | `^6.0.1` | Development |

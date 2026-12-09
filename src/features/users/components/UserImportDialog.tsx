@@ -285,8 +285,8 @@ export default function UserImportDialog({
 
   return (
     <Dialog open={open} onOpenChange={submitting ? undefined : onOpenChange}>
-      <DialogContent className="flex max-h-[94vh] w-[96vw] flex-col overflow-hidden rounded-[18px] bg-white p-0 text-[#0D1F3C] shadow-[0_24px_64px_rgba(13,31,60,0.20)] ring-0 sm:max-w-[1600px]">
-        <DialogHeader className="shrink-0 border-b border-[#E8EDF3] px-7 py-6 pr-16">
+      <DialogContent className="flex max-h-[94dvh] w-[96vw] flex-col items-stretch! gap-0 overflow-hidden rounded-[18px] bg-white p-0 text-[#0D1F3C] shadow-[0_24px_64px_rgba(13,31,60,0.20)] ring-0 sm:max-w-[1600px]">
+        <DialogHeader className="shrink-0 border-b border-[#E8EDF3] px-4 py-3 pr-12 sm:px-6 sm:pr-12">
           <div className="flex items-center gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#E4F8F6] text-[#0C8C81]">
               <FileSpreadsheet />
@@ -304,7 +304,7 @@ export default function UserImportDialog({
 
         {submitting && importProgress && (
           <div
-            className="shrink-0 border-b border-[#E8EDF3] bg-white px-7 py-4"
+            className="shrink-0 border-b border-[#E8EDF3] bg-white px-4 py-3 sm:px-6"
             aria-live="polite"
           >
             <div className="flex items-center justify-between gap-4 text-sm">
@@ -333,10 +333,10 @@ export default function UserImportDialog({
           </div>
         )}
 
-        <div className="min-h-0 space-y-6 overflow-y-auto px-7 py-6">
-          <div className="grid gap-4 rounded-2xl border border-[#DFE6EE] bg-[#F8FAFC] p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-            <div>
-              <Label htmlFor="import-organisation" className="mb-2 text-[#526A88]">
+        <div className="min-h-0 space-y-3 overflow-y-auto px-4 py-3 sm:px-6">
+          <div className="grid gap-x-4 gap-y-2 rounded-xl border border-[#DFE6EE] bg-[#F8FAFC] p-3 md:grid-cols-2">
+            <div className="min-w-0">
+              <Label htmlFor="import-organisation" className="mb-1.5 text-[#526A88]">
                 Organisation
                 <span className="font-extrabold text-[#D94A3A]" aria-hidden="true">*</span>
                 <span className="sr-only"> (required)</span>
@@ -380,75 +380,76 @@ export default function UserImportDialog({
               )}
             </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={downloadUserImportTemplate}
-              className="h-10 border-[#B8D9D5] bg-white px-4 font-semibold text-[#087C72] hover:bg-[#EAF8F6] hover:text-[#087C72]"
-            >
-              <Download />
-              Download CSV template
-            </Button>
-          </div>
-
-          <div className="rounded-xl border border-[#DDE7EF] bg-[#F5F9FC] px-4 py-3 text-sm leading-6 text-[#526A88]">
-            Download the template and align your existing spreadsheet to its headers.
-            You can ask ChatGPT to map your current columns, but verify the resulting
-            employee data before importing it here.
-          </div>
-
-          <div>
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <Label className="text-[#526A88]">
+            <div className="min-w-0">
+              <Label htmlFor="import-csv" className="mb-1.5 text-[#526A88]">
                 User CSV
                 <span className="font-extrabold text-[#D94A3A]" aria-hidden="true">*</span>
+                <span className="sr-only"> (required)</span>
               </Label>
-              {fileName && (
-                <span className="truncate text-xs font-medium text-[#087C72]">
-                  {fileName}
+              <input
+                id="import-csv"
+                ref={fileInput}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={selectFile}
+                disabled={reading || submitting}
+                tabIndex={-1}
+                className="sr-only"
+              />
+              <div
+                onDragEnter={(event) => {
+                  event.preventDefault()
+                  setDragging(true)
+                }}
+                onDragOver={(event) => event.preventDefault()}
+                onDragLeave={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+                }}
+                onDrop={dropFile}
+                className={`flex min-h-10 items-center gap-2 rounded-[10px] border border-dashed px-2.5 py-1 transition ${
+                  dragging ? 'border-[#1BBFB0] bg-[#EAF9F7]' : 'border-[#C9D6E3] bg-white'
+                }`}
+              >
+                {reading ? (
+                  <LoaderCircle className="size-4 shrink-0 animate-spin text-[#1BBFB0]" aria-hidden="true" />
+                ) : (
+                  <UploadCloud className="size-4 shrink-0 text-[#3A8FC4]" aria-hidden="true" />
+                )}
+                <span role="status" title={fileName || undefined} className="min-w-0 flex-1 truncate text-xs font-semibold text-[#314966]">
+                  {reading ? 'Reading CSV…' : fileName || 'Drop a CSV here'}
                 </span>
-              )}
-            </div>
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".csv,text/csv"
-              onChange={selectFile}
-              className="sr-only"
-            />
-            <div
-              onDragEnter={(event) => {
-                event.preventDefault()
-                setDragging(true)
-              }}
-              onDragOver={(event) => event.preventDefault()}
-              onDragLeave={() => setDragging(false)}
-              onDrop={dropFile}
-              className={`flex min-h-32 flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-6 text-center transition ${
-                dragging
-                  ? 'border-[#1BBFB0] bg-[#EAF9F7]'
-                  : 'border-[#C9D6E3] bg-white'
-              }`}
-            >
-              {reading ? (
-                <LoaderCircle className="mb-3 size-7 animate-spin text-[#1BBFB0]" />
-              ) : (
-                <UploadCloud className="mb-3 size-7 text-[#3A8FC4]" />
-              )}
-              <div className="font-semibold text-[#314966]">
-                Drop the CSV here or choose a file
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => fileInput.current?.click()}
+                  disabled={reading || submitting}
+                  className="shrink-0 border-[#D6E0EB] bg-white text-[#526A88]"
+                >
+                  {fileName ? 'Replace CSV' : 'Choose CSV'}
+                </Button>
               </div>
-              <div className="mt-1 text-xs text-[#8A9BB0]">CSV only · maximum 5 MB</div>
+              {!fileName && <p className="mt-1 text-xs text-[#526A88]">CSV only · maximum 5 MB</p>}
+            </div>
+
+            <div className="flex flex-wrap gap-x-4 gap-y-1 md:col-span-2">
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                onClick={() => fileInput.current?.click()}
-                disabled={reading || submitting}
-                className="mt-3 border-[#D6E0EB] bg-white text-[#526A88]"
+                onClick={downloadUserImportTemplate}
+                className="-ml-2 h-7 px-2 font-semibold text-[#087C72] hover:bg-[#EAF8F6] hover:text-[#087C72]"
               >
-                Choose CSV
+                <Download />
+                Download CSV template
               </Button>
+              <details className="text-xs leading-5 text-[#526A88]">
+                <summary className="cursor-pointer font-medium">CSV formatting help</summary>
+                <p className="mt-1">
+                  Align your spreadsheet columns to the template headers. You can ask ChatGPT to map
+                  your current columns. Verify the resulting employee data before importing.
+                </p>
+              </details>
             </div>
           </div>
 
@@ -473,7 +474,12 @@ export default function UserImportDialog({
           )}
 
           {preview && (
-            <div className="space-y-4">
+            <section aria-labelledby="csv-preview-heading" className="space-y-2">
+              <h3 id="csv-preview-heading" className="font-bold text-[#0D1F3C]">
+                CSV preview <span className="ml-1 text-xs font-medium text-[#526A88]">
+                  {preview.rows.length.toLocaleString()} {preview.rows.length === 1 ? 'row' : 'rows'}
+                </span>
+              </h3>
               {preview.canImport && !checkedPreview && (
                 <p role="status" className="flex items-center gap-2 text-sm text-[#526A88]">
                   <LoaderCircle className="size-4 animate-spin" />
@@ -487,11 +493,14 @@ export default function UserImportDialog({
                   <AlertDescription>
                     <p className="font-semibold">{checkError || 'Resolve the blocked rows before importing.'}</p>
                     {blockedRows.length > 0 && (
-                      <ul className="mt-2 max-h-36 list-disc space-y-1 overflow-y-auto pl-5">
-                        {blockedRows.map((row) => (
-                          <li key={row.rowNumber}>Row {row.rowNumber} · {row.email} — {row.message}</li>
-                        ))}
-                      </ul>
+                      <details className="mt-1">
+                        <summary className="cursor-pointer font-medium">View blocked rows</summary>
+                        <ul className="mt-1 max-h-36 list-disc space-y-1 overflow-y-auto pl-5">
+                          {blockedRows.map((row) => (
+                            <li key={row.rowNumber}>Row {row.rowNumber} · {row.email} — {row.message}</li>
+                          ))}
+                        </ul>
+                      </details>
                     )}
                     <Button
                       type="button"
@@ -585,8 +594,8 @@ export default function UserImportDialog({
                 </div>
               </div>
 
-              <div className="max-h-[420px] overflow-y-auto overflow-x-hidden rounded-2xl border border-[#DFE6EE]">
-                <table className="w-full table-fixed border-collapse text-left text-[10px] xl:text-[11px]">
+              <div className="max-h-[420px] overflow-auto rounded-xl border border-[#DFE6EE]">
+                <table className="w-full min-w-[1050px] table-fixed border-collapse text-left text-[10px] xl:text-[11px]" aria-labelledby="csv-preview-heading">
                   <colgroup>
                     <col className="w-[3%]" />
                     <col className="w-[5%]" />
@@ -701,11 +710,11 @@ export default function UserImportDialog({
                   </tbody>
                 </table>
               </div>
-            </div>
+            </section>
           )}
         </div>
 
-        <DialogFooter className="m-0 shrink-0 border-t border-[#E8EDF3] bg-[#F8FAFC] px-7 py-4">
+        <DialogFooter className="m-0 shrink-0 flex-row flex-wrap justify-end border-t border-[#E8EDF3] bg-[#F8FAFC] px-4 py-2.5 sm:px-6">
           <Button
             type="button"
             variant="outline"
