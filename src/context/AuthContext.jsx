@@ -9,6 +9,19 @@ import {
 } from '../features/impersonation/impersonationClient'
 
 const IMPERSONATION_STORAGE_KEY = 'culturexe:impersonation-session'
+const PROFILE_RETRY_DELAYS_MS = [0, 350, 1000]
+
+function isTransientNetworkError(error) {
+  const message = String(error?.message || error || '').toLowerCase()
+  return message.includes('failed to fetch') ||
+    message.includes('network') ||
+    message.includes('load failed') ||
+    message.includes('timeout')
+}
+
+function wait(milliseconds) {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds))
+}
 
 function readImpersonation() {
   try {
@@ -41,23 +54,39 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)
   const [impersonation, setImpersonation] = useState(() => readImpersonation())
   const stoppingImpersonation = useRef(false)
+  const loadedProfileUserId = useRef(null)
 
   const loadProfile = useCallback(async (authUser) => {
     if (!authUser) {
+      loadedProfileUserId.current = null
       setUser(null); setProfile(null); setRole(null)
       return
     }
-    try {
-      const { data } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', authUser.id)
-        .maybeSingle()
-      setUser(authUser)
-      setProfile(data)
-      setRole(data?.role || null)
-    } catch {
-      setUser(authUser)
+    let lastError = null
+    for (const delay of PROFILE_RETRY_DELAYS_MS) {
+      if (delay > 0) await wait(delay)
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', authUser.id)
+          .maybeSingle()
+        if (error) throw error
+        setUser(authUser)
+        setProfile(data)
+        setRole(data?.role || null)
+        loadedProfileUserId.current = authUser.id
+        return
+      } catch (error) {
+        lastError = error
+        if (!isTransientNetworkError(error)) break
+      }
+    }
+    console.error('Profile load failed after retrying.', lastError)
+    setUser(authUser)
+    // Keep a previously loaded profile during a temporary refresh outage. A
+    // different account must never inherit the former user's permissions.
+    if (loadedProfileUserId.current !== authUser.id) {
       setProfile(null)
       setRole(null)
     }

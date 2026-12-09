@@ -188,6 +188,23 @@ function validWebsite(value: string): boolean {
   }
 }
 
+function validTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value }).format()
+    return true
+  } catch {
+    return false
+  }
+}
+
+function validLocale(value: string): boolean {
+  try {
+    return Intl.getCanonicalLocales(value).length === 1
+  } catch {
+    return false
+  }
+}
+
 function normalizedDomain(value: unknown): string {
   return text(value)
     .toLowerCase()
@@ -304,6 +321,12 @@ export function validateOrganisationValues(value: unknown): ValidationResult {
   }
   if (!data.timezone || !data.preferredLocale) {
     return { success: false, message: 'Timezone and preferred locale are required.' }
+  }
+  if (!validTimeZone(data.timezone)) {
+    return { success: false, message: 'Select a valid IANA timezone.' }
+  }
+  if (!validLocale(data.preferredLocale)) {
+    return { success: false, message: 'Select a valid locale.' }
   }
   if (!VALID_STATUSES.has(status)) {
     return { success: false, message: 'Select a valid organisation status.' }

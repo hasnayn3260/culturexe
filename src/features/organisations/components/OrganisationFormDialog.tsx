@@ -28,6 +28,9 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/hooks/useAuth'
+import SearchableSelect from '@/features/control-lists/components/SearchableSelect'
+import { useControlLists } from '@/features/control-lists/hooks/useControlLists'
+import { LOCALE_OPTIONS, TIMEZONE_OPTIONS } from '@/features/control-lists/constants/regionalOptions'
 
 import {
   ORGANISATION_SECTORS,
@@ -279,6 +282,7 @@ export default function OrganisationFormDialog({
   onSubmit,
   ownerCandidates = [],
 }: OrganisationFormDialogProps) {
+  const controlLists = useControlLists(organisation?.id)
   const { user } = useAuth() as { user?: { id?: string } | null }
   const [values, setValues] = useState<OrganisationFormValues>(() =>
     valuesFromOrganisation(mode === 'edit' ? organisation : null),
@@ -865,12 +869,15 @@ export default function OrganisationFormDialog({
                 <FieldLabel htmlFor="organisation-contactJobTitle" required>
                   Job title
                 </FieldLabel>
-                <Input
+                <SearchableSelect
                   id="organisation-contactJobTitle"
                   value={values.contactJobTitle}
-                  onChange={(event) => setField('contactJobTitle', event.target.value)}
-                  aria-invalid={Boolean(errors.contactJobTitle)}
-                  className={inputClassName}
+                  options={controlLists.byKind.job_title.filter((item) => item.active).map((item) => ({ value: item.value }))}
+                  placeholder="Search job titles"
+                  onValueChange={(value) => setField('contactJobTitle', value)}
+                  invalid={Boolean(errors.contactJobTitle)}
+                  createLabel="job title"
+                  onCreate={organisation?.id ? (value) => controlLists.add('job_title', value) : async () => undefined}
                   disabled={submitting}
                 />
                 <FieldError message={errors.contactJobTitle} />
@@ -880,12 +887,15 @@ export default function OrganisationFormDialog({
                 <FieldLabel htmlFor="organisation-contactDepartment" required>
                   Department
                 </FieldLabel>
-                <Input
+                <SearchableSelect
                   id="organisation-contactDepartment"
                   value={values.contactDepartment}
-                  onChange={(event) => setField('contactDepartment', event.target.value)}
-                  aria-invalid={Boolean(errors.contactDepartment)}
-                  className={inputClassName}
+                  options={controlLists.byKind.department.filter((item) => item.active).map((item) => ({ value: item.value }))}
+                  placeholder="Search departments"
+                  onValueChange={(value) => setField('contactDepartment', value)}
+                  invalid={Boolean(errors.contactDepartment)}
+                  createLabel="department"
+                  onCreate={organisation?.id ? (value) => controlLists.add('department', value) : async () => undefined}
                   disabled={submitting}
                 />
                 <FieldError message={errors.contactDepartment} />
@@ -956,12 +966,13 @@ export default function OrganisationFormDialog({
               </div>
               <div>
                 <FieldLabel htmlFor="organisation-timezone" required>Timezone</FieldLabel>
-                <Input
+                <SearchableSelect
                   id="organisation-timezone"
                   value={values.timezone}
-                  onChange={(event) => setField('timezone', event.target.value)}
-                  aria-invalid={Boolean(errors.timezone)}
-                  className={inputClassName}
+                  options={TIMEZONE_OPTIONS}
+                  placeholder="Search timezones"
+                  onValueChange={(value) => setField('timezone', value)}
+                  invalid={Boolean(errors.timezone)}
                   disabled={submitting}
                 />
                 <FieldError message={errors.timezone} />
@@ -971,13 +982,13 @@ export default function OrganisationFormDialog({
                 <FieldLabel htmlFor="organisation-preferredLocale" required>
                   Preferred locale
                 </FieldLabel>
-                <Input
+                <SearchableSelect
                   id="organisation-preferredLocale"
                   value={values.preferredLocale}
-                  onChange={(event) => setField('preferredLocale', event.target.value)}
-                  aria-invalid={Boolean(errors.preferredLocale)}
-                  className={inputClassName}
-                  placeholder="en-ZA"
+                  options={LOCALE_OPTIONS}
+                  placeholder="Search locales"
+                  onValueChange={(value) => setField('preferredLocale', value)}
+                  invalid={Boolean(errors.preferredLocale)}
                   disabled={submitting}
                 />
                 <FieldError message={errors.preferredLocale} />

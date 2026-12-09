@@ -11,6 +11,7 @@ import {
   Files,
   LayoutDashboard,
   Lightbulb,
+  ListChecks,
   LogOut,
   MonitorUp,
   Newspaper,
@@ -55,6 +56,7 @@ export type ConsultantScreen =
   | 'analytics'
   | 'organisations'
   | 'clients'
+  | 'control-lists'
   | 'news-updates'
   | 'my-issues'
   | 'issues'
@@ -126,6 +128,7 @@ const NAVIGATION_GROUPS = [
     items: [
       { key: 'organisations', label: 'Organisations', icon: Building2 },
       { key: 'clients', label: 'Clients', icon: UsersRound },
+      { key: 'control-lists', label: 'Control lists', icon: ListChecks },
     ],
   },
   {

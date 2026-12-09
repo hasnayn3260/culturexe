@@ -22,6 +22,16 @@ type AutomaticErrorDetail = {
   context?: Record<string, unknown>
 }
 
+type NetworkFailureState = {
+  count: number
+  firstAt: number
+  reportedAt: number | null
+}
+
+const NETWORK_FAILURE_WINDOW_MS = 60_000
+const NETWORK_INCIDENT_REPEAT_MS = 5 * 60_000
+const NETWORK_FAILURE_THRESHOLD = 3
+
 function browserDetails() {
   const ua = navigator.userAgent
   const browser = ua.match(/Edg\/([\d.]+)/) ? ['Edge', ua.match(/Edg\/([\d.]+)/)?.[1]]
@@ -83,6 +93,7 @@ export default function AutomaticErrorReporter() {
   const location = useLocation()
   const recent = useRef(new Map<string, number>())
   const recentIncidents = useRef(new Map<string, number>())
+  const networkFailures = useRef(new Map<string, NetworkFailureState>())
 
   useEffect(() => {
     if (!user) return undefined
@@ -151,8 +162,15 @@ export default function AutomaticErrorReporter() {
       const url = safeRequestUrl(input)
       if (shouldIgnoreRequest(url)) return originalFetch(input, init)
       const method = requestMethod(input, init)
+      let requestOrigin = url
+      try {
+        requestOrigin = new URL(url, window.location.origin).origin
+      } catch {
+        // The sanitised request URL remains a stable fallback key.
+      }
       try {
         const response = await originalFetch(input, init)
+        networkFailures.current.delete(requestOrigin)
         if (!response.ok) {
           void responseExcerpt(response).then((body) => {
             captureClientError({
@@ -173,11 +191,25 @@ export default function AutomaticErrorReporter() {
       } catch (error) {
         const requestSignal = init?.signal || (input instanceof Request ? input.signal : null)
         if (!isExpectedRequestAbort(error, requestSignal)) {
-          captureClientError(error, 'backend', {
-            kind: 'failed-network-request',
-            request_url: url,
-            method,
-          })
+          const now = Date.now()
+          const previous = networkFailures.current.get(requestOrigin)
+          const withinWindow = previous && now - previous.firstAt <= NETWORK_FAILURE_WINDOW_MS
+          const failure: NetworkFailureState = withinWindow
+            ? { ...previous, count: previous.count + 1 }
+            : { count: 1, firstAt: now, reportedAt: null }
+          const mayReport = failure.count >= NETWORK_FAILURE_THRESHOLD &&
+            (failure.reportedAt === null || now - failure.reportedAt >= NETWORK_INCIDENT_REPEAT_MS)
+          if (mayReport) {
+            failure.reportedAt = now
+            captureClientError(error, 'backend', {
+              kind: 'persistent-network-failure',
+              request_url: url,
+              method,
+              failed_requests: failure.count,
+              failure_window_ms: now - failure.firstAt,
+            })
+          }
+          networkFailures.current.set(requestOrigin, failure)
         }
         throw error
       }

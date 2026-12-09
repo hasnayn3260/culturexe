@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import SearchableSelect from '@/features/control-lists/components/SearchableSelect'
+import { useControlLists } from '@/features/control-lists/hooks/useControlLists'
 
 import type {
   EmploymentPosition,
@@ -140,6 +142,7 @@ export default function UserFormDialog({
   const [values, setValues] = useState<UserFormValues>(() =>
     valuesFromUser(mode === 'edit' ? user : null),
   )
+  const controlLists = useControlLists(values.organisationId)
   const [errors, setErrors] = useState<UserFormErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -333,6 +336,8 @@ export default function UserFormDialog({
                 onChange={(event) => {
                   setField('organisationId', event.target.value)
                   setField('managerId', '')
+                  setField('department', '')
+                  setField('jobTitle', '')
                 }}
                 aria-invalid={Boolean(errors.organisationId)}
                 className={selectClassName}
@@ -358,15 +363,20 @@ export default function UserFormDialog({
               >
                 Department
               </FieldLabel>
-              <Input
+              <SearchableSelect
                 id="user-department"
                 value={values.department}
-                onChange={(event) => setField('department', event.target.value)}
-                aria-invalid={Boolean(errors.department)}
-                className={inputClassName}
-                placeholder="e.g. Finance"
-                required={requiresEmploymentDetails}
-                disabled={submitting}
+                options={controlLists.byKind.department
+                  .filter((item) => item.active)
+                  .map((item) => ({ value: item.value }))}
+                placeholder={values.organisationId
+                  ? 'Search departments'
+                  : 'Select an organisation first'}
+                onValueChange={(value) => setField('department', value)}
+                invalid={Boolean(errors.department)}
+                createLabel="department"
+                onCreate={(value) => controlLists.add('department', value)}
+                disabled={submitting || !values.organisationId}
               />
               <FieldError message={errors.department} />
             </div>
@@ -439,15 +449,20 @@ export default function UserFormDialog({
               >
                 Job title
               </FieldLabel>
-              <Input
+              <SearchableSelect
                 id="user-job-title"
                 value={values.jobTitle}
-                onChange={(event) => setField('jobTitle', event.target.value)}
-                aria-invalid={Boolean(errors.jobTitle)}
-                className={inputClassName}
-                placeholder="e.g. Financial Analyst"
-                required={requiresEmploymentDetails}
-                disabled={submitting}
+                options={controlLists.byKind.job_title
+                  .filter((item) => item.active)
+                  .map((item) => ({ value: item.value }))}
+                placeholder={values.organisationId
+                  ? 'Search job titles'
+                  : 'Select an organisation first'}
+                onValueChange={(value) => setField('jobTitle', value)}
+                invalid={Boolean(errors.jobTitle)}
+                createLabel="job title"
+                onCreate={(value) => controlLists.add('job_title', value)}
+                disabled={submitting || !values.organisationId}
               />
               <FieldError message={errors.jobTitle} />
             </div>

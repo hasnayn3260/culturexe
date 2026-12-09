@@ -23,6 +23,7 @@ import SurveyUsersTable, { sortSurveyUsers } from '../features/survey/components
 import UsersPage from '../features/users/pages/UsersPage'
 import ProfilePage from '../features/profile/pages/ProfilePage'
 import SettingsPage from '../features/profile/pages/SettingsPage'
+import ControlListManagementPage from '../features/control-lists/pages/ControlListManagementPage'
 import NewsManagementPage from '../features/news/pages/NewsManagementPage'
 import IssuesPage from '../features/bug-reporting/pages/IssuesPage'
 import MyIssuesPage from '../features/bug-reporting/pages/MyIssuesPage'
@@ -2717,7 +2718,7 @@ export default function ConsultantPortal() {
         <div className="consultant-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
-            <div className="page-title">{{ home: 'Home', dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'news-updates': 'News & Updates', 'my-issues': 'My Issues', issues: 'Reported Issues', 'my-feature-requests': 'My Suggestions', 'feature-requests': 'Feature Suggestions', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
+            <div className="page-title">{{ home: 'Home', dashboard: 'Dashboard', survey: 'Surveys', 'survey-templates': 'Survey Templates', analytics: 'Analytics', organisations: 'Organisations', clients: 'Clients', 'control-lists': 'Control Lists', 'news-updates': 'News & Updates', 'my-issues': 'My Issues', issues: 'Reported Issues', 'my-feature-requests': 'My Suggestions', 'feature-requests': 'Feature Suggestions', profile: 'My Profile', settings: 'Settings' }[screen]}</div>
           </div>
           <div className="topbar-right">
             {!['profile', 'settings', 'feature-requests', 'my-feature-requests'].includes(screen) && <>
@@ -3608,6 +3609,8 @@ export default function ConsultantPortal() {
 
           {/* ════════ CLIENTS / USER MANAGEMENT ════════ */}
           {screen === 'clients' && <UsersPage />}
+
+          {screen === 'control-lists' && <ControlListManagementPage />}
 
           {/* ════════ CLIENT NEWS & UPDATES ════════ */}
           {screen === 'news-updates' && <NewsManagementPage />}
