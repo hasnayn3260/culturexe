@@ -242,8 +242,8 @@ export default function UserImportDialog({
 
   return (
     <Dialog open={open} onOpenChange={submitting ? undefined : onOpenChange}>
-      <DialogContent className="max-h-[94vh] w-[96vw] overflow-y-auto rounded-[18px] bg-white p-0 text-[#0D1F3C] shadow-[0_24px_64px_rgba(13,31,60,0.20)] ring-0 sm:max-w-[1600px]">
-        <DialogHeader className="border-b border-[#E8EDF3] px-7 py-6 pr-16">
+      <DialogContent className="flex max-h-[94vh] w-[96vw] flex-col overflow-hidden rounded-[18px] bg-white p-0 text-[#0D1F3C] shadow-[0_24px_64px_rgba(13,31,60,0.20)] ring-0 sm:max-w-[1600px]">
+        <DialogHeader className="shrink-0 border-b border-[#E8EDF3] px-7 py-6 pr-16">
           <div className="flex items-center gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#E4F8F6] text-[#0C8C81]">
               <FileSpreadsheet />
@@ -259,7 +259,38 @@ export default function UserImportDialog({
           </div>
         </DialogHeader>
 
-        <div className="space-y-6 px-7 py-6">
+        {submitting && importProgress && (
+          <div
+            className="shrink-0 border-b border-[#E8EDF3] bg-white px-7 py-4"
+            aria-live="polite"
+          >
+            <div className="flex items-center justify-between gap-4 text-sm">
+              <span className="font-bold text-[#0D1F3C]">Importing users</span>
+              <span className="font-semibold tabular-nums text-[#526A88]">
+                {importProgress.completed.toLocaleString()} of{' '}
+                {importProgress.total.toLocaleString()} · {importProgress.percentage}%
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="User import progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={importProgress.percentage}
+              className="mt-2.5 h-3 overflow-hidden rounded-full bg-[#DCE5EF]"
+            >
+              <div
+                className="h-full rounded-full bg-[#1BBFB0] transition-[width] duration-300 ease-out"
+                style={{ width: `${importProgress.percentage}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-[#8A9BB0]">
+              Keep this window open while accounts, manager links and invitations are processed.
+            </p>
+          </div>
+        )}
+
+        <div className="min-h-0 space-y-6 overflow-y-auto px-7 py-6">
           <div className="grid gap-4 rounded-2xl border border-[#DFE6EE] bg-[#F8FAFC] p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
             <div>
               <Label htmlFor="import-organisation" className="mb-2 text-[#526A88]">
@@ -583,38 +614,7 @@ export default function UserImportDialog({
           )}
         </div>
 
-        {submitting && importProgress && (
-          <div
-            className="border-t border-[#E8EDF3] bg-white px-7 py-4"
-            aria-live="polite"
-          >
-            <div className="flex items-center justify-between gap-4 text-sm">
-              <span className="font-bold text-[#0D1F3C]">Importing users</span>
-              <span className="font-semibold tabular-nums text-[#526A88]">
-                {importProgress.completed.toLocaleString()} of{' '}
-                {importProgress.total.toLocaleString()} · {importProgress.percentage}%
-              </span>
-            </div>
-            <div
-              role="progressbar"
-              aria-label="User import progress"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={importProgress.percentage}
-              className="mt-2.5 h-3 overflow-hidden rounded-full bg-[#DCE5EF]"
-            >
-              <div
-                className="h-full rounded-full bg-[#1BBFB0] transition-[width] duration-300 ease-out"
-                style={{ width: `${importProgress.percentage}%` }}
-              />
-            </div>
-            <p className="mt-2 text-xs text-[#8A9BB0]">
-              Keep this window open while accounts, manager links and invitations are processed.
-            </p>
-          </div>
-        )}
-
-        <DialogFooter className="m-0 border-t border-[#E8EDF3] bg-[#F8FAFC] px-7 py-4">
+        <DialogFooter className="m-0 shrink-0 border-t border-[#E8EDF3] bg-[#F8FAFC] px-7 py-4">
           <Button
             type="button"
             variant="outline"
