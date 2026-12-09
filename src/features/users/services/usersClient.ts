@@ -41,8 +41,20 @@ export type BulkUserImportResponse = {
   created: number
   updated: number
   skipped: number
+  duplicates: number
   failed: number
 }
+
+export type UserImportProgress = {
+  completed: number
+  total: number
+  percentage: number
+  result?: UserImportResult
+}
+
+export type UserImportProgressCallback = (progress: UserImportProgress) => void
+
+const USER_IMPORT_BATCH_SIZE = 10
 
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
@@ -73,7 +85,50 @@ function isUserImportResult(value: unknown): value is UserImportResult {
   return typeof result.rowNumber === 'number' &&
     typeof result.email === 'string' &&
     typeof result.status === 'string' && statuses.includes(result.status) &&
-    (result.message === undefined || typeof result.message === 'string')
+    (result.message === undefined || typeof result.message === 'string') &&
+    (result.reason === undefined || result.reason === 'duplicate')
+}
+
+type IndexedImportRow = { values: UserImportValues; rowNumber: number }
+
+function partitionDuplicateImportRows(rows: UserImportValues[]): {
+  uniqueRows: IndexedImportRow[]
+  duplicateResults: UserImportResult[]
+} {
+  const uniqueRows: IndexedImportRow[] = []
+  const duplicateResults: UserImportResult[] = []
+  const seenEmails = new Map<string, number>()
+  const seenUsernames = new Map<string, number>()
+  const seenPhones = new Map<string, number>()
+
+  rows.forEach((values, index) => {
+    const rowNumber = index + 2
+    const candidates = [
+      { label: 'Email', value: values.email.trim().toLowerCase(), seen: seenEmails },
+      { label: 'Username', value: values.username.trim().toLowerCase(), seen: seenUsernames },
+      { label: 'Phone number', value: values.phone.replace(/\D/g, ''), seen: seenPhones },
+    ]
+    const duplicate = candidates.find(({ value, seen }) => value && seen.has(value))
+
+    if (duplicate) {
+      const firstRowNumber = duplicate.seen.get(duplicate.value)!
+      duplicateResults.push({
+        rowNumber,
+        email: values.email,
+        status: 'skipped',
+        reason: 'duplicate',
+        message: `${duplicate.label} duplicates row ${firstRowNumber}. Row ${firstRowNumber} was kept and this row was skipped.`,
+      })
+      return
+    }
+
+    for (const { value, seen } of candidates) {
+      if (value) seen.set(value, rowNumber)
+    }
+    uniqueRows.push({ values, rowNumber })
+  })
+
+  return { uniqueRows, duplicateResults }
 }
 
 function readImportResults(value: unknown): UserImportResult[] {
@@ -196,9 +251,104 @@ export async function deleteManagedUser(id: string): Promise<void> {
 export async function importManagedUsers(
   organisationId: string,
   rows: UserImportValues[],
+  onProgress?: UserImportProgressCallback,
 ): Promise<BulkUserImportResponse> {
-  return adminUsersRequest<BulkUserImportResponse>({
-    method: 'POST',
-    body: { organisationId, rows },
-  }, ADMIN_USERS_IMPORT_ENDPOINT)
+  const requestImport = <T>(body: unknown) =>
+    adminUsersRequest<T>({ method: 'POST', body }, ADMIN_USERS_IMPORT_ENDPOINT)
+
+  const { uniqueRows, duplicateResults } = partitionDuplicateImportRows(rows)
+
+  // Validate the complete set of rows that will be processed before creating anything. This preserves the
+  // all-or-nothing validation contract even though execution is batched.
+  await requestImport<{ valid: true; total: number }>({
+    organisationId,
+    rows: uniqueRows.map(({ values }) => values),
+    rowNumbers: uniqueRows.map(({ rowNumber }) => rowNumber),
+    validateOnly: true,
+  })
+
+  const indexedRows = [...uniqueRows]
+  const priority = (position: UserImportValues['position']) => {
+    if (position === 'Senior Manager') return 0
+    if (position === 'Manager') return 1
+    return 2
+  }
+  indexedRows.sort((first, second) =>
+    priority(first.values.position) - priority(second.values.position) ||
+    first.rowNumber - second.rowNumber,
+  )
+
+  const results: UserImportResult[] = [...duplicateResults]
+  onProgress?.({ completed: 0, total: rows.length, percentage: 0 })
+  duplicateResults.forEach((result, index) => {
+    const completed = index + 1
+    onProgress?.({
+      completed,
+      total: rows.length,
+      percentage: Math.round((completed / rows.length) * 100),
+      result,
+    })
+  })
+
+  for (let offset = 0; offset < indexedRows.length; offset += USER_IMPORT_BATCH_SIZE) {
+    const batch = indexedRows.slice(offset, offset + USER_IMPORT_BATCH_SIZE)
+    const response = await requestImport<BulkUserImportResponse>({
+      organisationId,
+      // Manager links are applied after every account exists, avoiding
+      // cross-batch ordering failures in reporting chains.
+      rows: batch.map(({ values }) => ({ ...values, managerEmail: '' })),
+      rowNumbers: batch.map(({ rowNumber }) => rowNumber),
+    })
+    results.push(...response.results)
+
+    const completed = duplicateResults.length + offset + batch.length
+    onProgress?.({
+      completed,
+      total: rows.length,
+      percentage: Math.round((completed / rows.length) * 100),
+      result: response.results.at(-1),
+    })
+  }
+
+  const managerRows = indexedRows.filter(({ values, rowNumber }) =>
+    values.managerEmail && results.some((result) =>
+      result.rowNumber === rowNumber && ['created', 'updated'].includes(result.status),
+    ),
+  )
+  for (let offset = 0; offset < managerRows.length; offset += USER_IMPORT_BATCH_SIZE) {
+    const batch = managerRows.slice(offset, offset + USER_IMPORT_BATCH_SIZE)
+    const response = await requestImport<BulkUserImportResponse>({
+      organisationId,
+      rows: batch.map(({ values }) => values),
+      rowNumbers: batch.map(({ rowNumber }) => rowNumber),
+      linkManagersOnly: true,
+    })
+
+    for (const managerResult of response.results) {
+      if (managerResult.status !== 'failed') continue
+      const importedResult = results.find(
+        (result) => result.rowNumber === managerResult.rowNumber,
+      )
+      if (importedResult) {
+        importedResult.status = 'failed'
+        importedResult.message = managerResult.message
+      } else {
+        results.push(managerResult)
+      }
+    }
+  }
+
+  results.sort((first, second) => first.rowNumber - second.rowNumber)
+  const count = (status: UserImportResult['status']) =>
+    results.filter((result) => result.status === status).length
+
+  return {
+    results,
+    total: results.length,
+    created: count('created'),
+    updated: count('updated'),
+    skipped: count('skipped'),
+    duplicates: results.filter((result) => result.reason === 'duplicate').length,
+    failed: count('failed'),
+  }
 }

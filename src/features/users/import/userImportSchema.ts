@@ -45,11 +45,20 @@ export type UserImportFieldErrors = Partial<
   Record<UserImportColumnKey | 'organisationId', string>
 >
 
+export type UserImportDuplicateField = 'email' | 'username' | 'phone'
+
+export type UserImportDuplicate = {
+  field: UserImportDuplicateField
+  firstRowNumber: number
+  message: string
+}
+
 export type ParsedUserImportRow = {
   rowNumber: number
   values: UserImportValues
   errors: UserImportFieldErrors
   valid: boolean
+  duplicate?: UserImportDuplicate
 }
 
 export type UserImportResultStatus =
@@ -65,6 +74,7 @@ export type UserImportResult = {
   status: UserImportResultStatus
   userId?: string
   message?: string
+  reason?: 'duplicate'
   code?: string
   reference?: string
 }

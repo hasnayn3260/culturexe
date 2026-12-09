@@ -29,6 +29,7 @@ export type UserImportParseResult = {
   fileErrors: string[]
   validRowCount: number
   invalidRowCount: number
+  duplicateRowCount: number
   canImport: boolean
 }
 
@@ -272,6 +273,7 @@ export function parseUserImportCsv(
       fileErrors: [error instanceof Error ? error.message : 'Unable to read CSV.'],
       validRowCount: 0,
       invalidRowCount: 0,
+      duplicateRowCount: 0,
       canImport: false,
     }
   }
@@ -286,6 +288,7 @@ export function parseUserImportCsv(
       fileErrors,
       validRowCount: 0,
       invalidRowCount: 0,
+      duplicateRowCount: 0,
       canImport: false,
     }
   }
@@ -309,9 +312,6 @@ export function parseUserImportCsv(
   const missingHeaders = REQUIRED_USER_IMPORT_COLUMNS
     .filter((column) => !seenKeys.has(column.key))
     .map((column) => column.header)
-  const emailCounts = new Map<string, number>()
-  const phoneCounts = new Map<string, number>()
-
   const rows = csvRows.slice(1).map((cells, index): UserImportPreviewRow => {
     const source: Partial<Record<UserImportColumnKey, string>> = {}
     const rowErrors: string[] = []
@@ -331,13 +331,6 @@ export function parseUserImportCsv(
       options.organisationId,
       options.emailDomain,
     )
-    if (values.email) {
-      emailCounts.set(values.email, (emailCounts.get(values.email) || 0) + 1)
-    }
-    if (values.phone) {
-      phoneCounts.set(values.phone, (phoneCounts.get(values.phone) || 0) + 1)
-    }
-
     return {
       rowNumber: index + 2,
       values,
@@ -347,20 +340,39 @@ export function parseUserImportCsv(
     }
   })
 
+  const seenEmails = new Map<string, number>()
+  const seenUsernames = new Map<string, number>()
+  const seenPhones = new Map<string, number>()
+
   for (const row of rows) {
-    if (row.values.email && (emailCounts.get(row.values.email) || 0) > 1) {
-      row.errors.email = 'Email is duplicated in this file.'
-      row.valid = false
+    if (!row.valid) continue
+
+    const candidates = [
+      { field: 'email' as const, label: 'Email', value: row.values.email, seen: seenEmails },
+      { field: 'username' as const, label: 'Username', value: row.values.username, seen: seenUsernames },
+      { field: 'phone' as const, label: 'Phone number', value: row.values.phone, seen: seenPhones },
+    ]
+    const duplicate = candidates.find(({ value, seen }) => value && seen.has(value))
+
+    if (duplicate) {
+      const firstRowNumber = duplicate.seen.get(duplicate.value)!
+      row.duplicate = {
+        field: duplicate.field,
+        firstRowNumber,
+        message: `${duplicate.label} duplicates row ${firstRowNumber}. Row ${firstRowNumber} will be processed; this row will be skipped.`,
+      }
+      continue
     }
-    if (row.values.phone && (phoneCounts.get(row.values.phone) || 0) > 1) {
-      row.errors.phone = 'Phone number is duplicated in this file.'
-      row.valid = false
+
+    for (const { value, seen } of candidates) {
+      if (value) seen.set(value, row.rowNumber)
     }
   }
 
   if (rows.length === 0) fileErrors.push('The CSV does not contain any user rows.')
-  const validRowCount = rows.filter((row) => row.valid).length
-  const invalidRowCount = rows.length - validRowCount
+  const validRowCount = rows.filter((row) => row.valid && !row.duplicate).length
+  const invalidRowCount = rows.filter((row) => !row.valid).length
+  const duplicateRowCount = rows.filter((row) => Boolean(row.duplicate)).length
   const hasHeaderErrors = missingHeaders.length > 0 || duplicateHeaders.length > 0
 
   return {
@@ -371,6 +383,7 @@ export function parseUserImportCsv(
     fileErrors,
     validRowCount,
     invalidRowCount,
+    duplicateRowCount,
     canImport: fileErrors.length === 0 && !hasHeaderErrors &&
       invalidRowCount === 0 && rows.length > 0,
   }

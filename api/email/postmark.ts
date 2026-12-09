@@ -15,7 +15,7 @@ type PostmarkCategoryConfig = {
   trackLinks: PostmarkTrackingMode
 }
 
-type TemporaryAccessTemplateModel = {
+export type TemporaryAccessTemplateModel = {
   organisation_name: string
   organisation_logo_url: string
   organisation_banner_url: string
@@ -131,6 +131,25 @@ type PostmarkTemplateResponse = {
   MessageID?: string
 }
 
+export class PostmarkApiError extends Error {
+  readonly status: number
+  readonly errorCode?: number
+
+  constructor(message: string, status: number, errorCode?: number) {
+    super(message)
+    this.name = 'PostmarkApiError'
+    this.status = status
+    this.errorCode = errorCode
+  }
+}
+
+const POSTMARK_ALLOWANCE_PATTERN = /(?:credit|allowance|quota|monthly\s+limit|sending\s+limit|email\s+limit|allowed\s+(?:email\s+)?(?:volume|limit)|maximum\s+(?:number|volume)|exceeded[^.]{0,80}(?:email|message)[^.]{0,40}(?:limit|volume)|upgrade\s+(?:your\s+)?plan)/i
+
+export function isPostmarkAllowanceError(error: unknown): boolean {
+  if (error instanceof PostmarkApiError && error.status === 429) return true
+  return error instanceof Error && POSTMARK_ALLOWANCE_PATTERN.test(error.message)
+}
+
 const CATEGORY_CONFIG: Record<PostmarkEmailCategory, PostmarkCategoryConfig> = {
   accounts: {
     fromEnv: 'POSTMARK_FROM_ACCOUNTS',
@@ -228,7 +247,11 @@ export async function sendPostmarkTemplateEmail({
 
   const body = await response.json().catch(() => null) as PostmarkTemplateResponse | null
   if (!response.ok || body?.ErrorCode) {
-    throw new Error(body?.Message || `Postmark could not send the ${category} email.`)
+    throw new PostmarkApiError(
+      body?.Message || `Postmark could not send the ${category} email.`,
+      response.status,
+      body?.ErrorCode,
+    )
   }
   if (!body?.MessageID) {
     throw new Error('Postmark accepted the request without returning a message ID.')
@@ -285,7 +308,11 @@ export async function sendPostmarkEmail({
 
   const body = await response.json().catch(() => null) as PostmarkTemplateResponse | null
   if (!response.ok || body?.ErrorCode) {
-    throw new Error(body?.Message || `Postmark could not send the ${category} email.`)
+    throw new PostmarkApiError(
+      body?.Message || `Postmark could not send the ${category} email.`,
+      response.status,
+      body?.ErrorCode,
+    )
   }
   if (!body?.MessageID) throw new Error('Postmark accepted the request without returning a message ID.')
   return body.MessageID

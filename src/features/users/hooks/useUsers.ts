@@ -11,6 +11,7 @@ import {
   listManagedUsers,
   updateManagedUser,
 } from '../services/usersClient'
+import type { UserImportProgressCallback } from '../services/usersClient'
 import type { UserImportValues } from '../import/userImportSchema'
 import type {
   CreateManagedUserInput,
@@ -163,12 +164,13 @@ export function useUsers() {
   const importUsers = useCallback(async (
     organisationId: string,
     rows: UserImportValues[],
+    onProgress?: UserImportProgressCallback,
   ) => {
     setPendingMutation({ name: 'import', userId: null })
     setError(null)
 
     try {
-      const result = await importManagedUsers(organisationId, rows)
+      const result = await importManagedUsers(organisationId, rows, onProgress)
       await refetch()
       return result
     } catch (requestError) {

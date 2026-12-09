@@ -1,7 +1,7 @@
 import { createClient, type User } from '@supabase/supabase-js'
 
-import { sendTemporaryAccessEmail } from '../email/postmark.js'
 import { describeError, normaliseApiPayload, stageError } from '../errors.js'
+import { queueTemporaryAccessEmail } from './onboardingEmailQueue.js'
 import { generateTemporaryPassword } from './temporaryPassword.js'
 import { availableUsername } from './username.js'
 
@@ -39,9 +39,16 @@ type ImportResult = {
   rowNumber: number
   email: string
   status: 'created' | 'updated' | 'skipped' | 'failed'
+  reason?: 'duplicate'
   userId?: string
   message?: string
 }
+
+type ImportProgressCallback = (
+  completed: number,
+  total: number,
+  result: ImportResult,
+) => void | Promise<void>
 
 type ProfileRow = {
   id: string
@@ -320,6 +327,7 @@ async function prepareRows(
   admin: ReturnType<typeof createAdminClient>,
   organisationId: string,
   inputRows: unknown[],
+  sourceRowNumbers?: number[],
 ) {
   const [authUsers, profilesResult, organisationResult] = await Promise.all([
     listAllAuthUsers(admin),
@@ -362,11 +370,8 @@ async function prepareRows(
       .filter((profile) => profile.phone)
       .map((profile) => [normalizePhone(profile.phone!), profile]),
   )
-  const emailCounts = new Map<string, number>()
-  const usernameCounts = new Map<string, number>()
-  const phoneCounts = new Map<string, number>()
   const normalized = inputRows.map((row, index) => ({
-    rowNumber: index + 2,
+    rowNumber: sourceRowNumbers?.[index] || index + 2,
     values: normalizeRow(row),
   }))
 
@@ -407,34 +412,21 @@ async function prepareRows(
     }
   }
 
-  for (const row of normalized) {
-    if (row.values?.email) {
-      emailCounts.set(row.values.email, (emailCounts.get(row.values.email) || 0) + 1)
-    }
-    if (row.values?.username) {
-      usernameCounts.set(
-        row.values.username,
-        (usernameCounts.get(row.values.username) || 0) + 1,
-      )
-    }
-    if (row.values?.phone) {
-      phoneCounts.set(
-        row.values.phone,
-        (phoneCounts.get(row.values.phone) || 0) + 1,
-      )
-    }
-  }
-
   const batchEmails = new Set(
     normalized.map((row) => row.values?.email).filter(Boolean) as string[],
   )
-  const batchUsersByEmail = new Map(
-    normalized
-      .filter((row): row is typeof row & { values: ImportRow } => Boolean(row.values))
-      .map((row) => [row.values.email, row.values]),
-  )
+  const batchUsersByEmail = new Map<string, ImportRow>()
+  for (const row of normalized) {
+    if (row.values && !batchUsersByEmail.has(row.values.email)) {
+      batchUsersByEmail.set(row.values.email, row.values)
+    }
+  }
   const validRows: ValidatedRow[] = []
   const invalidResults: ImportResult[] = []
+  const skippedResults: ImportResult[] = []
+  const seenEmails = new Map<string, number>()
+  const seenUsernames = new Map<string, number>()
+  const seenPhones = new Map<string, number>()
 
   for (const row of normalized) {
     const values = row.values
@@ -464,14 +456,29 @@ async function prepareRows(
       message = `Email must use the organisation domain @${organisation.email_domain}.`
     }
 
-    if (!message && (emailCounts.get(values.email) || 0) > 1) {
-      message = 'Email is duplicated in this import.'
-    }
-    if (!message && values.username && (usernameCounts.get(values.username) || 0) > 1) {
-      message = 'Username is duplicated in this import.'
-    }
-    if (!message && values.phone && (phoneCounts.get(values.phone) || 0) > 1) {
-      message = 'Phone number is duplicated in this import.'
+    if (!message) {
+      const duplicate = seenEmails.has(values.email)
+        ? { field: 'email', firstRowNumber: seenEmails.get(values.email)! }
+        : values.username && seenUsernames.has(values.username)
+          ? { field: 'username', firstRowNumber: seenUsernames.get(values.username)! }
+          : values.phone && seenPhones.has(values.phone)
+            ? { field: 'phone number', firstRowNumber: seenPhones.get(values.phone)! }
+            : null
+
+      if (duplicate) {
+        skippedResults.push({
+          rowNumber: row.rowNumber,
+          email: values.email,
+          status: 'skipped',
+          reason: 'duplicate',
+          message: `Duplicate ${duplicate.field}; the first occurrence is row ${duplicate.firstRowNumber}.`,
+        })
+        continue
+      }
+
+      seenEmails.set(values.email, row.rowNumber)
+      if (values.username) seenUsernames.set(values.username, row.rowNumber)
+      if (values.phone) seenPhones.set(values.phone, row.rowNumber)
     }
     if (!message && existingProfile && existingProfile.org_id !== organisationId) {
       message = 'This user already belongs to another organisation.'
@@ -536,52 +543,73 @@ async function prepareRows(
   return {
     validRows,
     invalidResults,
+    skippedResults,
     authByEmail,
     profileById,
     organisation,
   }
 }
 
-function temporaryAccessTemplateModel(
+async function linkManagers(
   admin: ReturnType<typeof createAdminClient>,
-  organisation: OrganisationRow,
-  values: ImportRow,
-  temporaryPassword: string,
+  organisationId: string,
+  rows: ValidatedRow[],
+  existingAuthByEmail: Map<string, User>,
 ) {
-  if (!organisation.logo_path || !organisation.banner_path) {
-    throw new Error(
-      'Upload the organisation logo and banner before importing users.',
-    )
+  const results: ImportResult[] = []
+
+  for (const row of rows) {
+    const userId = row.existingUserId
+    const managerId = row.values.managerEmail
+      ? existingAuthByEmail.get(row.values.managerEmail)?.id || null
+      : null
+
+    if (!userId || !row.values.managerEmail || !managerId) {
+      results.push({
+        rowNumber: row.rowNumber,
+        email: row.values.email,
+        status: 'failed',
+        message: !userId
+          ? 'The imported user account could not be found while linking its manager.'
+          : 'The selected manager could not be found after the accounts were imported.',
+      })
+      continue
+    }
+
+    const { error } = await admin
+      .from('profiles')
+      .update({ manager_id: managerId })
+      .eq('id', userId)
+      .eq('org_id', organisationId)
+
+    results.push(error
+      ? {
+          rowNumber: row.rowNumber,
+          email: row.values.email,
+          status: 'failed',
+          message: `Account saved, but manager link failed: ${describeError(
+            error,
+            'The database did not provide further details.',
+          )}`,
+        }
+      : {
+          rowNumber: row.rowNumber,
+          email: row.values.email,
+          status: 'updated',
+          userId,
+        })
   }
 
-  const siteUrl = (env('PUBLIC_SITE_URL') || env('SITE_URL') ||
-    'https://www.culture-xe.com').replace(/\/$/, '')
-  const logoUrl = admin.storage
-    .from('Company Logos')
-    .getPublicUrl(organisation.logo_path).data.publicUrl
-  const bannerUrl = admin.storage
-    .from('Company Banners')
-    .getPublicUrl(organisation.banner_path).data.publicUrl
-
-  return {
-    organisation_name: organisation.name,
-    organisation_logo_url: logoUrl,
-    organisation_banner_url: bannerUrl,
-    recipient_name: values.fullName,
-    username: values.username,
-    temporary_password: temporaryPassword,
-    invite_url: `${siteUrl}/login`,
-    support_email: env('SUPPORT_EMAIL') || 'support@stratxe.com',
-  }
+  return results
 }
 
 async function runImport(
   admin: ReturnType<typeof createAdminClient>,
   organisationId: string,
-  organisation: OrganisationRow,
   rows: ValidatedRow[],
   existingAuthByEmail: Map<string, User>,
   existingProfilesById: Map<string, ProfileRow>,
+  onProgress?: ImportProgressCallback,
 ) {
   const results: ImportResult[] = []
   const userIdByEmail = new Map<string, string>()
@@ -598,10 +626,9 @@ async function runImport(
     try {
       let userId = row.existingUserId
       let status: ImportResult['status'] = 'updated'
-      let temporaryPassword: string | null = null
 
       if (!userId) {
-        temporaryPassword = generateTemporaryPassword()
+        const temporaryPassword = generateTemporaryPassword()
         const { data, error } = await admin.auth.admin.createUser({
           email: values.email,
           password: temporaryPassword,
@@ -650,52 +677,37 @@ async function runImport(
         )
       if (profileError) throw stageError('Profile save failed', profileError)
 
-      if (status === 'created' && temporaryPassword) {
-        let messageId: string
+      if (status === 'created') {
         try {
-          messageId = await sendTemporaryAccessEmail({
-            to: values.email,
-            model: temporaryAccessTemplateModel(
-              admin,
-              organisation,
-              values,
-              temporaryPassword,
-            ),
-          })
+          await queueTemporaryAccessEmail(admin, userId)
         } catch (error) {
-          throw stageError('Temporary-access email failed', error)
-        }
-        const { error: deliveryError } = await admin
-          .from('profiles')
-          .update({
-            onboarding_email_message_id: messageId,
-            onboarding_email_sent_at: new Date().toISOString(),
-          })
-          .eq('id', userId)
-        if (deliveryError) {
-          throw stageError('Email delivery tracking failed', deliveryError)
+          throw stageError('Access-email queue failed', error)
         }
       }
 
       userIdByEmail.set(values.email, userId)
       successfulRows.push({ ...row, userId })
-      results.push({
+      const result: ImportResult = {
         rowNumber: row.rowNumber,
         email: values.email,
         status,
         userId,
-      })
+      }
+      results.push(result)
+      await onProgress?.(results.length, orderedRows.length, result)
     } catch (error) {
       if (createdUserId) {
         await admin.from('profiles').delete().eq('id', createdUserId)
         await admin.auth.admin.deleteUser(createdUserId)
       }
-      results.push({
+      const result: ImportResult = {
         rowNumber: row.rowNumber,
         email: values.email,
         status: 'failed',
         message: describeError(error, 'User import failed without further details.'),
-      })
+      }
+      results.push(result)
+      await onProgress?.(results.length, orderedRows.length, result)
     }
   }
 
@@ -729,6 +741,89 @@ async function runImport(
   return results.sort((first, second) => first.rowNumber - second.rowNumber)
 }
 
+function importResponse(results: ImportResult[]) {
+  const count = (status: ImportResult['status']) =>
+    results.filter((result) => result.status === status).length
+
+  return {
+    results,
+    total: results.length,
+    created: count('created'),
+    updated: count('updated'),
+    skipped: count('skipped'),
+    duplicates: results.filter(
+      (result) => result.status === 'skipped' && result.reason === 'duplicate',
+    ).length,
+    failed: count('failed'),
+  }
+}
+
+function streamImport(
+  admin: ReturnType<typeof createAdminClient>,
+  organisationId: string,
+  rows: ValidatedRow[],
+  skippedResults: ImportResult[],
+  existingAuthByEmail: Map<string, User>,
+  existingProfilesById: Map<string, ProfileRow>,
+) {
+  const encoder = new TextEncoder()
+
+  return new Response(new ReadableStream({
+    async start(controller) {
+      const send = (event: unknown) => {
+        controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+      }
+
+      try {
+        const totalRows = skippedResults.length + rows.length
+        send({ type: 'start', total: totalRows })
+        skippedResults.forEach((result, index) => {
+          send({
+            type: 'progress',
+            completed: index + 1,
+            total: totalRows,
+            result,
+          })
+        })
+        const results = await runImport(
+          admin,
+          organisationId,
+          rows,
+          existingAuthByEmail,
+          existingProfilesById,
+          (completed, total, result) => {
+            send({
+              type: 'progress',
+              completed: skippedResults.length + completed,
+              total: skippedResults.length + total,
+              result,
+            })
+          },
+        )
+        const allResults = [...skippedResults, ...results]
+          .sort((first, second) => first.rowNumber - second.rowNumber)
+        send({ type: 'complete', response: importResponse(allResults) })
+      } catch (error) {
+        console.error('streaming user import API error', error)
+        send({
+          type: 'error',
+          error: normaliseApiPayload({
+            error: describeError(error, 'Unexpected user import server error.'),
+          }, 500),
+        })
+      } finally {
+        controller.close()
+      }
+    },
+  }), {
+    headers: {
+      'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-cache, no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+    },
+  })
+}
+
 async function route(request: Request): Promise<Response> {
   if (request.method !== 'POST') {
     return json({ error: 'Method not allowed.' }, 405)
@@ -738,7 +833,13 @@ async function route(request: Request): Promise<Response> {
     const auth = await requireSuperadmin(request)
     if (!auth.ok) return auth.response
 
-    let body: { organisationId?: unknown; rows?: unknown }
+    let body: {
+      organisationId?: unknown
+      rows?: unknown
+      rowNumbers?: unknown
+      validateOnly?: unknown
+      linkManagersOnly?: unknown
+    }
     try {
       body = await request.json()
     } catch {
@@ -756,7 +857,21 @@ async function route(request: Request): Promise<Response> {
       return json({ error: `Import no more than ${MAX_IMPORT_ROWS} users at once.` }, 400)
     }
 
-    const prepared = await prepareRows(auth.admin, organisationId, body.rows)
+    const rowNumbers = Array.isArray(body.rowNumbers) &&
+        body.rowNumbers.length === body.rows.length &&
+        body.rowNumbers.every((value) => Number.isInteger(value) && Number(value) >= 2)
+      ? body.rowNumbers.map(Number)
+      : undefined
+    if (body.rowNumbers !== undefined && !rowNumbers) {
+      return json({ error: 'Import row numbers are invalid.' }, 400)
+    }
+
+    const prepared = await prepareRows(
+      auth.admin,
+      organisationId,
+      body.rows,
+      rowNumbers,
+    )
     if (prepared.invalidResults.length > 0) {
       return json({
         error: 'Fix every invalid row before importing.',
@@ -764,25 +879,50 @@ async function route(request: Request): Promise<Response> {
       }, 400)
     }
 
+    if (body.validateOnly === true) {
+      return json({
+        valid: true,
+        total: prepared.validRows.length + prepared.skippedResults.length,
+        skipped: prepared.skippedResults.length,
+        duplicates: prepared.skippedResults.length,
+      })
+    }
+
+    if (body.linkManagersOnly === true) {
+      const results = await linkManagers(
+        auth.admin,
+        organisationId,
+        prepared.validRows,
+        prepared.authByEmail,
+      )
+      return json(importResponse(
+        [...prepared.skippedResults, ...results]
+          .sort((first, second) => first.rowNumber - second.rowNumber),
+      ))
+    }
+
+    if (request.headers.get('accept')?.includes('application/x-ndjson')) {
+      return streamImport(
+        auth.admin,
+        organisationId,
+        prepared.validRows,
+        prepared.skippedResults,
+        prepared.authByEmail,
+        prepared.profileById,
+      )
+    }
+
     const results = await runImport(
       auth.admin,
       organisationId,
-      prepared.organisation,
       prepared.validRows,
       prepared.authByEmail,
       prepared.profileById,
     )
-    const count = (status: ImportResult['status']) =>
-      results.filter((result) => result.status === status).length
-
-    return json({
-      results,
-      total: results.length,
-      created: count('created'),
-      updated: count('updated'),
-      skipped: count('skipped'),
-      failed: count('failed'),
-    })
+    return json(importResponse(
+      [...prepared.skippedResults, ...results]
+        .sort((first, second) => first.rowNumber - second.rowNumber),
+    ))
   } catch (error) {
     console.error('user import API error', error)
     return json({

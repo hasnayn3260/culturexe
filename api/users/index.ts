@@ -1,7 +1,7 @@
 import { createClient, type User } from '@supabase/supabase-js'
 
-import { sendTemporaryAccessEmail } from '../email/postmark.js'
 import { describeError, normaliseApiPayload } from '../errors.js'
+import { queueTemporaryAccessEmail } from './onboardingEmailQueue.js'
 import { generateTemporaryPassword } from './temporaryPassword.js'
 import { availableUsername } from './username.js'
 
@@ -554,60 +554,6 @@ function profileValues(id: string, values: UserValues, temporaryAccess = false) 
   }
 }
 
-async function temporaryAccessTemplateModel(
-  admin: ReturnType<typeof createAdminClient>,
-  values: UserValues,
-  temporaryPassword: string,
-) {
-  const siteUrl = (env('PUBLIC_SITE_URL') || env('SITE_URL') ||
-    'https://www.culture-xe.com').replace(/\/$/, '')
-  const supportEmail = env('SUPPORT_EMAIL') || 'support@stratxe.com'
-
-  if (!values.organisationId) {
-    return {
-      organisation_name: 'CultureXe',
-      organisation_logo_url: env('CULTUREXE_LOGO_URL') || `${siteUrl}/aia_logo.svg`,
-      organisation_banner_url: env('CULTUREXE_BANNER_URL') || '',
-      recipient_name: values.fullName,
-      username: values.username,
-      temporary_password: temporaryPassword,
-      invite_url: `${siteUrl}/login`,
-      support_email: supportEmail,
-    }
-  }
-
-  const { data, error } = await admin
-    .from('organisations')
-    .select('id, name, logo_path, banner_path')
-    .eq('id', values.organisationId)
-    .maybeSingle()
-  if (error) throw error
-  if (!data) throw new Error('The selected organisation does not exist.')
-  if (!data.logo_path || !data.banner_path) {
-    throw new Error(
-      'Upload the organisation logo and banner before inviting users.',
-    )
-  }
-
-  const logoUrl = admin.storage
-    .from('Company Logos')
-    .getPublicUrl(data.logo_path).data.publicUrl
-  const bannerUrl = admin.storage
-    .from('Company Banners')
-    .getPublicUrl(data.banner_path).data.publicUrl
-
-  return {
-    organisation_name: data.name,
-    organisation_logo_url: logoUrl,
-    organisation_banner_url: bannerUrl,
-    recipient_name: values.fullName,
-    username: values.username,
-    temporary_password: temporaryPassword,
-    invite_url: `${siteUrl}/login`,
-    support_email: supportEmail,
-  }
-}
-
 async function ensureNotLastSuperadmin(
   admin: ReturnType<typeof createAdminClient>,
   id: string,
@@ -666,11 +612,6 @@ async function handlePost(
   values.username = await resolveUsername(admin, values)
 
   const temporaryPassword = generateTemporaryPassword()
-  const templateModel = await temporaryAccessTemplateModel(
-    admin,
-    values,
-    temporaryPassword,
-  )
   const { data, error } = await admin.auth.admin.createUser({
     email: values.email,
     phone: nullable(values.phone) || undefined,
@@ -700,18 +641,7 @@ async function handlePost(
       if (banError) throw banError
     }
 
-    const messageId = await sendTemporaryAccessEmail({
-      to: values.email,
-      model: templateModel,
-    })
-    const { error: deliveryError } = await admin
-      .from('profiles')
-      .update({
-        onboarding_email_message_id: messageId,
-        onboarding_email_sent_at: new Date().toISOString(),
-      })
-      .eq('id', data.user.id)
-    if (deliveryError) throw deliveryError
+    await queueTemporaryAccessEmail(admin, data.user.id)
   } catch (creationError) {
     await admin.from('profiles').delete().eq('id', data.user.id)
     await admin.auth.admin.deleteUser(data.user.id)

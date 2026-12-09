@@ -25,7 +25,10 @@ import UsersTable from '../components/UsersTable'
 import UsersToolbar from '../components/UsersToolbar'
 import { useUsers } from '../hooks/useUsers'
 import type { UserImportValues } from '../import/userImportSchema'
-import type { BulkUserImportResponse } from '../services/usersClient'
+import type {
+  BulkUserImportResponse,
+  UserImportProgressCallback,
+} from '../services/usersClient'
 import type {
   ManagedUser,
   UserFilters,
@@ -271,11 +274,13 @@ export default function UsersPage() {
   async function submitImport({
     organisationId,
     rows,
+    onProgress,
   }: {
     organisationId: string
     rows: UserImportValues[]
+    onProgress?: UserImportProgressCallback
   }) {
-    const result = await importUsers(organisationId, rows)
+    const result = await importUsers(organisationId, rows, onProgress)
     setImportSummary(result)
     return result
   }
@@ -335,8 +340,9 @@ export default function UsersPage() {
             : <CheckCircle2 />}
           <AlertDescription className="text-current">
             <p>
-              Import complete: {importSummary.created} created,{' '}
-              {importSummary.updated} updated, {importSummary.skipped} skipped and{' '}
+              Import complete: {importSummary.created + importSummary.updated} successful,{' '}
+              {Math.max(0, importSummary.skipped - importSummary.duplicates)} skipped,{' '}
+              {importSummary.duplicates} duplicate{importSummary.duplicates === 1 ? '' : 's'} and{' '}
               {importSummary.failed} failed.
             </p>
             {importSummary.failed > 0 && (

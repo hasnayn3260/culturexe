@@ -2486,11 +2486,25 @@ CREATE OR REPLACE FUNCTION "public"."touch_control_value"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
-begin new.updated_at := now(); return new; end;
+begin
+  new.updated_at := now();
+  return new;
+end;
 $$;
 
 
 ALTER FUNCTION "public"."touch_control_value"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."touch_organisation_control_value"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin new.updated_at := now(); return new; end;
+$$;
+
+
+ALTER FUNCTION "public"."touch_organisation_control_value"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."update_updated_at"() RETURNS "trigger"
@@ -2727,6 +2741,23 @@ COMMENT ON TABLE "public"."client_email_mfa_sessions" IS 'Service-managed email 
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."control_values" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "kind" "text" NOT NULL,
+    "value" "text" NOT NULL,
+    "normalised_value" "text" GENERATED ALWAYS AS ("lower"("regexp_replace"("btrim"("value"), '\s+'::"text", ' '::"text", 'g'::"text"))) STORED,
+    "active" boolean DEFAULT true NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_by" "uuid",
+    CONSTRAINT "control_values_kind_check" CHECK (("kind" = ANY (ARRAY['department'::"text", 'job_title'::"text"]))),
+    CONSTRAINT "control_values_value_check" CHECK ((("length"("btrim"("value")) >= 2) AND ("length"("btrim"("value")) <= 120)))
+);
+
+
+ALTER TABLE "public"."control_values" OWNER TO "postgres";
+
+
 CREATE TABLE IF NOT EXISTS "public"."feature_request_attachments" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "request_id" "uuid" NOT NULL,
@@ -2936,23 +2967,6 @@ ALTER TABLE "public"."news_updates" OWNER TO "postgres";
 
 COMMENT ON TABLE "public"."news_updates" IS 'Client-facing announcements managed by AIA consultants and administrators.';
 
-
-
-CREATE TABLE IF NOT EXISTS "public"."control_values" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "kind" "text" NOT NULL,
-    "value" "text" NOT NULL,
-    "normalised_value" "text" GENERATED ALWAYS AS ("lower"("regexp_replace"("btrim"("value"), '\s+'::"text", ' '::"text", 'g'::"text"))) STORED,
-    "active" boolean DEFAULT true NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "updated_by" "uuid",
-    CONSTRAINT "control_values_kind_check" CHECK (("kind" = ANY (ARRAY['department'::"text", 'job_title'::"text"]))),
-    CONSTRAINT "control_values_value_check" CHECK ((("length"("btrim"("value")) >= 2) AND ("length"("btrim"("value")) <= 120)))
-);
-
-
-ALTER TABLE "public"."control_values" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."organisations" (
@@ -3445,6 +3459,16 @@ ALTER TABLE ONLY "public"."client_email_mfa_sessions"
 
 
 
+ALTER TABLE ONLY "public"."control_values"
+    ADD CONSTRAINT "control_values_kind_normalised_value_key" UNIQUE ("kind", "normalised_value");
+
+
+
+ALTER TABLE ONLY "public"."control_values"
+    ADD CONSTRAINT "control_values_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."feature_request_attachments"
     ADD CONSTRAINT "feature_request_attachments_pkey" PRIMARY KEY ("id");
 
@@ -3492,16 +3516,6 @@ ALTER TABLE ONLY "public"."news_update_views"
 
 ALTER TABLE ONLY "public"."news_updates"
     ADD CONSTRAINT "news_updates_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."control_values"
-    ADD CONSTRAINT "control_values_kind_normalised_value_key" UNIQUE ("kind", "normalised_value");
-
-
-
-ALTER TABLE ONLY "public"."control_values"
-    ADD CONSTRAINT "control_values_pkey" PRIMARY KEY ("id");
 
 
 
@@ -3814,11 +3828,11 @@ CREATE UNIQUE INDEX "survey_templates_org_name_unique" ON "public"."survey_templ
 
 
 
-CREATE OR REPLACE TRIGGER "finalize_respondent_after_response" AFTER INSERT OR UPDATE OF "submitted_at" ON "public"."survey_responses" FOR EACH ROW EXECUTE FUNCTION "public"."finalize_respondent_on_response"();
-
-
-
 CREATE OR REPLACE TRIGGER "control_values_touch" BEFORE UPDATE ON "public"."control_values" FOR EACH ROW EXECUTE FUNCTION "public"."touch_control_value"();
+
+
+
+CREATE OR REPLACE TRIGGER "finalize_respondent_after_response" AFTER INSERT OR UPDATE OF "submitted_at" ON "public"."survey_responses" FOR EACH ROW EXECUTE FUNCTION "public"."finalize_respondent_on_response"();
 
 
 
@@ -3904,6 +3918,11 @@ ALTER TABLE ONLY "public"."client_email_mfa_sessions"
 
 
 
+ALTER TABLE ONLY "public"."control_values"
+    ADD CONSTRAINT "control_values_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "auth"."users"("id") ON DELETE SET NULL;
+
+
+
 ALTER TABLE ONLY "public"."feature_request_attachments"
     ADD CONSTRAINT "feature_request_attachments_request_id_fkey" FOREIGN KEY ("request_id") REFERENCES "public"."feature_requests"("id") ON DELETE CASCADE;
 
@@ -3976,11 +3995,6 @@ ALTER TABLE ONLY "public"."news_update_views"
 
 ALTER TABLE ONLY "public"."news_updates"
     ADD CONSTRAINT "news_updates_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
-
-
-
-ALTER TABLE ONLY "public"."control_values"
-    ADD CONSTRAINT "control_values_updated_by_fkey" FOREIGN KEY ("updated_by") REFERENCES "auth"."users"("id") ON DELETE SET NULL;
 
 
 
@@ -4168,6 +4182,9 @@ CREATE POLICY "bug_reports_read_own_or_staff" ON "public"."bug_reports" FOR SELE
 ALTER TABLE "public"."client_email_mfa_sessions" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."control_values" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."feature_request_attachments" ENABLE ROW LEVEL SECURITY;
 
 
@@ -4244,9 +4261,6 @@ CREATE POLICY "news_updates_client_read" ON "public"."news_updates" FOR SELECT T
 
 CREATE POLICY "news_updates_staff_all" ON "public"."news_updates" TO "authenticated" USING (("public"."get_my_role"() = ANY (ARRAY['consultant'::"text", 'admin'::"text", 'superadmin'::"text"]))) WITH CHECK (("public"."get_my_role"() = ANY (ARRAY['consultant'::"text", 'admin'::"text", 'superadmin'::"text"])));
 
-
-
-ALTER TABLE "public"."control_values" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."organisations" ENABLE ROW LEVEL SECURITY;
@@ -4729,6 +4743,11 @@ GRANT ALL ON FUNCTION "public"."touch_control_value"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."touch_organisation_control_value"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."touch_organisation_control_value"() TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."update_updated_at"() TO "anon";
 GRANT ALL ON FUNCTION "public"."update_updated_at"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."update_updated_at"() TO "service_role";
@@ -4762,6 +4781,10 @@ GRANT ALL ON SEQUENCE "public"."bug_reports_report_number_seq" TO "service_role"
 
 
 GRANT ALL ON TABLE "public"."client_email_mfa_sessions" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."control_values" TO "service_role";
 
 
 
@@ -4806,10 +4829,6 @@ GRANT ALL ON TABLE "public"."news_update_views" TO "service_role";
 
 GRANT ALL ON TABLE "public"."news_updates" TO "authenticated";
 GRANT ALL ON TABLE "public"."news_updates" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."control_values" TO "service_role";
 
 
 

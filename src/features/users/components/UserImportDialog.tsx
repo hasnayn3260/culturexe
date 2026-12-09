@@ -34,12 +34,14 @@ import {
 import {
   AdminUsersApiError,
   type BulkUserImportResponse,
+  type UserImportProgress,
 } from '../services/usersClient'
 import type { OrganisationReference } from '../types'
 
 type UserImportSubmission = {
   organisationId: string
   rows: UserImportValues[]
+  onProgress?: (progress: UserImportProgress) => void
 }
 
 type UserImportDialogProps = {
@@ -48,6 +50,13 @@ type UserImportDialogProps = {
   submitting?: boolean
   onOpenChange: (open: boolean) => void
   onImport: (submission: UserImportSubmission) => Promise<BulkUserImportResponse>
+}
+
+type ImportOutcome = {
+  successful: number
+  skipped: number
+  duplicate: number
+  failed: number
 }
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024
@@ -75,6 +84,8 @@ export default function UserImportDialog({
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [serverFailures, setServerFailures] = useState<UserImportResult[]>([])
+  const [importProgress, setImportProgress] = useState<UserImportProgress | null>(null)
+  const [importOutcome, setImportOutcome] = useState<ImportOutcome | null>(null)
   const selectedOrganisation = organisations.find(
     (organisation) => organisation.id === organisationId,
   )
@@ -89,6 +100,8 @@ export default function UserImportDialog({
     setDragging(false)
     setError(null)
     setServerFailures([])
+    setImportProgress(null)
+    setImportOutcome(null)
     if (fileInput.current) fileInput.current.value = ''
   }, [open])
 
@@ -103,6 +116,8 @@ export default function UserImportDialog({
   async function readFile(file: File) {
     setError(null)
     setServerFailures([])
+    setImportProgress(null)
+    setImportOutcome(null)
 
     if (!file.name.toLowerCase().endsWith('.csv')) {
       setError('Select a CSV file ending in .csv.')
@@ -145,19 +160,37 @@ export default function UserImportDialog({
     if (!preview?.canImport) return
     setError(null)
     setServerFailures([])
+    setImportOutcome(null)
+    setImportProgress({
+      completed: 0,
+      total: preview.validRowCount + preview.duplicateRowCount,
+      percentage: 0,
+    })
 
     try {
       const result = await onImport({
         organisationId,
         rows: preview.rows.map((row) => row.values),
+        onProgress: setImportProgress,
+      })
+      setImportProgress({
+        completed: result.total,
+        total: result.total,
+        percentage: 100,
       })
       const failures = result.results.filter((item) => item.status === 'failed')
+      const outcome = {
+        successful: result.created + result.updated,
+        skipped: Math.max(0, result.skipped - result.duplicates),
+        duplicate: result.duplicates,
+        failed: result.failed,
+      }
+      const outcomeMessage = `Import complete: ${outcome.successful} successful, ${outcome.skipped} skipped, ${outcome.duplicate} duplicate${outcome.duplicate === 1 ? '' : 's'} and ${outcome.failed} failed.`
+      setImportOutcome(outcome)
 
       if (failures.length > 0) {
         const firstFailure = failures[0]
-        const message = `Import completed with ${failures.length} failed ${
-          failures.length === 1 ? 'row' : 'rows'
-        }. Fix the highlighted records before retrying.`
+        const message = `${outcomeMessage} Fix the highlighted records before retrying.`
 
         setError(message)
         setServerFailures(failures)
@@ -174,12 +207,7 @@ export default function UserImportDialog({
         return
       }
 
-      const imported = result.created + result.updated
-      showToast(
-        `Import complete: ${imported} ${imported === 1 ? 'user' : 'users'} imported${
-          result.skipped > 0 ? `, ${result.skipped} skipped` : ''
-        }.`,
-      )
+      showToast(outcomeMessage)
       onOpenChange(false)
     } catch (requestError) {
       const message = requestError instanceof Error
@@ -246,6 +274,7 @@ export default function UserImportDialog({
                   setOrganisationId(event.target.value)
                   setError(null)
                   setServerFailures([])
+                  setImportProgress(null)
                 }}
                 required
                 aria-invalid={Boolean(csvText && !organisationId)}
@@ -400,16 +429,42 @@ export default function UserImportDialog({
               )}
 
               <div className="flex flex-wrap items-center gap-3">
-                <div className="rounded-full bg-[#E7F9F7] px-3 py-1 text-xs font-bold text-[#087C72]">
-                  {displayedValidCount} valid
-                </div>
-                <div className={`rounded-full px-3 py-1 text-xs font-bold ${
-                  displayedInvalidCount > 0
-                    ? 'bg-[#FFF0EE] text-[#C33D2F]'
-                    : 'bg-[#F0F3F6] text-[#6D7D90]'
-                }`}>
-                  {displayedInvalidCount} invalid
-                </div>
+                {importOutcome ? (
+                  <>
+                    <div className="rounded-full bg-[#E7F9F7] px-3 py-1 text-xs font-bold text-[#087C72]">
+                      {importOutcome.successful} successful
+                    </div>
+                    <div className="rounded-full bg-[#F0F3F6] px-3 py-1 text-xs font-bold text-[#6D7D90]">
+                      {importOutcome.skipped} skipped
+                    </div>
+                    <div className="rounded-full bg-[#FFF7E6] px-3 py-1 text-xs font-bold text-[#9A6500]">
+                      {importOutcome.duplicate} duplicate
+                    </div>
+                    <div className={`rounded-full px-3 py-1 text-xs font-bold ${
+                      importOutcome.failed > 0
+                        ? 'bg-[#FFF0EE] text-[#C33D2F]'
+                        : 'bg-[#F0F3F6] text-[#6D7D90]'
+                    }`}>
+                      {importOutcome.failed} failed
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="rounded-full bg-[#E7F9F7] px-3 py-1 text-xs font-bold text-[#087C72]">
+                      {displayedValidCount} ready
+                    </div>
+                    <div className="rounded-full bg-[#FFF7E6] px-3 py-1 text-xs font-bold text-[#9A6500]">
+                      {preview.duplicateRowCount} duplicate
+                    </div>
+                    <div className={`rounded-full px-3 py-1 text-xs font-bold ${
+                      displayedInvalidCount > 0
+                        ? 'bg-[#FFF0EE] text-[#C33D2F]'
+                        : 'bg-[#F0F3F6] text-[#6D7D90]'
+                    }`}>
+                      {displayedInvalidCount} failed
+                    </div>
+                  </>
+                )}
                 <div className="text-xs text-[#8A9BB0]">
                   Required fields are marked <span className="font-extrabold text-[#D94A3A]">*</span>
                 </div>
@@ -454,7 +509,11 @@ export default function UserImportDialog({
                         <tr
                           key={row.rowNumber}
                           className={`border-b border-[#EDF1F5] last:border-0 ${
-                            serverFailure ? 'bg-[#FFF5F3]' : ''
+                            serverFailure
+                              ? 'bg-[#FFF5F3]'
+                              : row.duplicate
+                                ? 'bg-[#FFFCF2]'
+                                : ''
                           }`}
                         >
                           <td className="bg-white px-1.5 py-2.5 text-center align-top font-bold text-[#526A88]">
@@ -467,6 +526,13 @@ export default function UserImportDialog({
                                 className="inline-flex items-center gap-0.5 font-bold text-[#C33D2F]"
                               >
                                 <AlertCircle className="size-3 shrink-0" /> Failed
+                              </span>
+                            ) : row.duplicate ? (
+                              <span
+                                title={row.duplicate.message}
+                                className="inline-flex items-center gap-0.5 font-bold text-[#9A6500]"
+                              >
+                                <AlertCircle className="size-3 shrink-0" /> Duplicate
                               </span>
                             ) : row.valid ? (
                               <span className="inline-flex items-center gap-0.5 font-bold text-[#087C72]">
@@ -517,6 +583,37 @@ export default function UserImportDialog({
           )}
         </div>
 
+        {submitting && importProgress && (
+          <div
+            className="border-t border-[#E8EDF3] bg-white px-7 py-4"
+            aria-live="polite"
+          >
+            <div className="flex items-center justify-between gap-4 text-sm">
+              <span className="font-bold text-[#0D1F3C]">Importing users</span>
+              <span className="font-semibold tabular-nums text-[#526A88]">
+                {importProgress.completed.toLocaleString()} of{' '}
+                {importProgress.total.toLocaleString()} · {importProgress.percentage}%
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="User import progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={importProgress.percentage}
+              className="mt-2.5 h-3 overflow-hidden rounded-full bg-[#DCE5EF]"
+            >
+              <div
+                className="h-full rounded-full bg-[#1BBFB0] transition-[width] duration-300 ease-out"
+                style={{ width: `${importProgress.percentage}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-[#8A9BB0]">
+              Keep this window open while accounts, manager links and invitations are processed.
+            </p>
+          </div>
+        )}
+
         <DialogFooter className="m-0 border-t border-[#E8EDF3] bg-[#F8FAFC] px-7 py-4">
           <Button
             type="button"
@@ -534,7 +631,16 @@ export default function UserImportDialog({
             className="h-10 bg-[#1BBFB0] px-5 font-bold text-white hover:bg-[#16A99C]"
           >
             {submitting && <LoaderCircle className="animate-spin" />}
-            Import {preview?.validRowCount || 0} users
+            {submitting
+              ? `Importing ${importProgress?.completed || 0} of ${
+                importProgress?.total ||
+                ((preview?.validRowCount || 0) + (preview?.duplicateRowCount || 0))
+              }`
+              : `Import ${preview?.validRowCount || 0} users${
+                preview?.duplicateRowCount
+                  ? ` · skip ${preview.duplicateRowCount} duplicate${preview.duplicateRowCount === 1 ? '' : 's'}`
+                  : ''
+              }`}
           </Button>
         </DialogFooter>
       </DialogContent>

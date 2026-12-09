@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **209 frontend source files**, **27 server TypeScript files**, **49 database migrations**, and **31 SQL validators**.
+The repository currently contains **222 frontend source files**, **30 server TypeScript files**, **54 database migrations**, and **34 SQL validators**.
 
 ## Technology Stack
 
@@ -119,6 +119,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `auth` | 1 | 0 | 0 | 0 | 1 |
 | `bug-reporting` | 11 | 2 | 2 | 2 | 1 |
 | `client` | 12 | 5 | 3 | 4 | 0 |
+| `control-lists` | 6 | 1 | 1 | 1 | 1 |
 | `feature-requests` | 8 | 2 | 1 | 2 | 1 |
 | `home` | 4 | 1 | 1 | 1 | 0 |
 | `impersonation` | 3 | 0 | 0 | 0 | 0 |
@@ -126,7 +127,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `navigation` | 2 | 0 | 2 | 0 | 0 |
 | `news` | 6 | 2 | 0 | 3 | 0 |
 | `organisation-owner` | 4 | 1 | 1 | 1 | 0 |
-| `organisations` | 9 | 1 | 4 | 1 | 1 |
+| `organisations` | 16 | 1 | 5 | 1 | 2 |
 | `profile` | 8 | 2 | 5 | 0 | 1 |
 | `survey` | 23 | 2 | 10 | 5 | 2 |
 | `survey-templates` | 6 | 1 | 2 | 2 | 1 |
@@ -149,6 +150,7 @@ flowchart LR
   organisation_owner --> navigation
   organisation_owner --> news
   organisation_owner --> profile
+  organisations --> control_lists
   profile --> mfa
   profile --> users
   survey_templates --> organisations
@@ -156,6 +158,7 @@ flowchart LR
   survey --> analytics
   survey --> organisations
   survey --> survey_templates
+  users --> control_lists
   users --> impersonation
   users --> organisations
 ```
@@ -170,6 +173,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 | --- | --- | --- |
 | `/api/bug-reports` | `POST`, `GET`, `PATCH` | `api/bug-reports/index.ts` |
 | `/api/client-email-mfa` | Handler-defined | `api/client-email-mfa/index.ts` |
+| `/api/control-lists` | `GET`, `POST`, `PATCH` | `api/control-lists/index.ts` |
 | `/api/cron/survey-reminders` | Handler-defined | `api/cron/survey-reminders.ts` |
 | `/api/email/engagement` | Handler-defined | `api/email/engagement.ts` |
 | `/api/email/postmark` | Handler-defined | `api/email/postmark.ts` |
@@ -179,6 +183,8 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 | `/api/organisations/errors` | Handler-defined | `api/organisations/errors.ts` |
 | `/api/organisations` | Handler-defined | `api/organisations/index.ts` |
 | `/api/organisations/model` | Handler-defined | `api/organisations/model.ts` |
+| `/api/places` | Handler-defined | `api/places/index.ts` |
+| `/api/places/policy` | Handler-defined | `api/places/policy.ts` |
 | `/api/survey-templates` | Handler-defined | `api/survey-templates/index.ts` |
 | `/api/survey-templates/model` | Handler-defined | `api/survey-templates/model.ts` |
 | `/api/surveys/filePolicy` | Handler-defined | `api/surveys/filePolicy.ts` |
@@ -204,7 +210,7 @@ Each entry represents a deployable or supporting server module under `api/`. HTT
 
 ## Database and Row-Level Security
 
-The migration history defines **25 detected application tables**, **25 RLS-enabled tables**, and **55 named policies**.
+The migration history defines **28 detected application tables**, **28 RLS-enabled tables**, and **55 named policies**.
 
 | Table | RLS enabled | Detected policies |
 | --- | --- | --- |
@@ -212,14 +218,17 @@ The migration history defines **25 detected application tables**, **25 RLS-enabl
 | `bug_report_events` | Yes | 1 |
 | `bug_reports` | Yes | 1 |
 | `client_email_mfa_sessions` | Yes | 0 |
+| `control_values` | Yes | 0 |
 | `feature_request_attachments` | Yes | 1 |
 | `feature_request_events` | Yes | 1 |
 | `feature_requests` | Yes | 1 |
+| `google_places_monthly_usage` | Yes | 0 |
 | `home_notification_reads` | Yes | 0 |
 | `impersonation_sessions` | Yes | 0 |
 | `news_update_organisations` | Yes | 3 |
 | `news_update_views` | Yes | 5 |
 | `news_updates` | Yes | 3 |
+| `organisation_control_values` | Yes | 0 |
 | `organisations` | Yes | 3 |
 | `profiles` | Yes | 4 |
 | `survey` | Yes | 4 |
@@ -280,6 +289,7 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.register_open_respondent`
 - `public.reply_survey_review_comment`
 - `public.require_my_organisation_owner_scope`
+- `public.reserve_google_places_request`
 - `public.revoke_my_auth_session`
 - `public.save_news_update`
 - `public.save_survey_draft`
@@ -288,14 +298,22 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 - `public.start_survey_response`
 - `public.submit_survey_response`
 - `public.survey_accepting_responses`
+- `public.sync_organisation_control_values`
+- `public.sync_profile_control_values`
+- `public.touch_control_value`
+- `public.touch_organisation_control_value`
 - `public.update_updated_at`
 - `public.validate_organisation_owner_assignment`
 
 ### Triggers
 
+- `control_values_touch`
 - `finalize_respondent_after_response`
 - `on_auth_user_created`
+- `organisation_control_values_touch`
+- `organisations_sync_control_values`
 - `profiles_privilege_lock`
+- `profiles_sync_control_values`
 - `survey_template_questions_set_updated_at`
 - `survey_templates_set_updated_at`
 - `validate_organisation_owner_assignment`
@@ -353,6 +371,11 @@ RLS status is reported from explicit `ENABLE ROW LEVEL SECURITY` statements in c
 | `20261208101000` | Validate Threaded Review And Home Feed | `supabase/migrations/20261208101000_validate_threaded_review_and_home_feed.sql` |
 | `20261208102000` | Superadmin News Read Receipts | `supabase/migrations/20261208102000_superadmin_news_read_receipts.sql` |
 | `20261208103000` | Validate Superadmin News Read Receipts | `supabase/migrations/20261208103000_validate_superadmin_news_read_receipts.sql` |
+| `20261209100000` | Repair Home Feed Execution Grants | `supabase/migrations/20261209100000_repair_home_feed_execution_grants.sql` |
+| `20261209101000` | Validate Home Feed Execution Grants | `supabase/migrations/20261209101000_validate_home_feed_execution_grants.sql` |
+| `20261209102000` | Google Places Backend Usage Cap | `supabase/migrations/20261209102000_google_places_backend_usage_cap.sql` |
+| `20261209130000` | Organisation Control Lists | `supabase/migrations/20261209130000_organisation_control_lists.sql` |
+| `20261209140000` | Global Control Lists | `supabase/migrations/20261209140000_global_control_lists.sql` |
 
 ## Email and Webhook Surfaces
 
@@ -414,6 +437,8 @@ Only environment-variable names are documented. Values and secrets are never rea
 - `CULTUREXE_LOGO_URL`
 - `DEV`
 - `FEATURE_REQUEST_TO_EMAIL`
+- `GOOGLE_MAPS_API_KEY`
+- `GOOGLE_PLACES_MONTHLY_LIMIT`
 - `IMPERSONATION_EXPIRATION_MINUTES`
 - `POSTMARK_BUG_RECEIPT_TEMPLATE_ALIAS`
 - `POSTMARK_BUG_STATUS_TEMPLATE_ALIAS`
@@ -450,12 +475,13 @@ Only environment-variable names are documented. Values and secrets are never rea
 
 ## Tests and Database Validators
 
-The repository contains **42 detected automated test or validator files**.
+The repository contains **48 detected automated test or validator files**.
 
 ### Application tests
 
 - `api/errors.test.ts`
 - `api/organisations/errors.test.ts`
+- `api/places/policy.test.ts`
 - `api/surveys/filePolicy.test.ts`
 - `api/surveys/invitationPolicy.test.ts`
 - `api/surveys/reminderPolicy.test.ts`
@@ -464,6 +490,8 @@ The repository contains **42 detected automated test or validator files**.
 - `src/features/analytics/utils/likertScore.test.ts`
 - `src/features/analytics/utils/submissionQuality.test.ts`
 - `src/features/bug-reporting/utils/automaticIncident.test.ts`
+- `src/features/organisations/utils/googlePlaces.test.ts`
+- `src/features/organisations/utils/organisationDraft.test.ts`
 - `src/lib/errors/normaliseClientError.test.ts`
 
 ### Database validators
@@ -488,8 +516,11 @@ The repository contains **42 detected automated test or validator files**.
 | Feature Suggestions | `supabase/validators/validate_feature_suggestions.sql` |
 | Fix News Profile Lookup | `supabase/validators/validate_fix_news_profile_lookup.sql` |
 | Fix Record Survey Access Ambiguity | `supabase/validators/validate_fix_record_survey_access_ambiguity.sql` |
+| Global Control Lists | `supabase/validators/validate_global_control_lists.sql` |
+| Google Places Backend Usage Cap | `supabase/validators/validate_google_places_backend_usage_cap.sql` |
 | List Profile Managers | `supabase/validators/validate_list_profile_managers.sql` |
 | Normalise Submit Error Codes | `supabase/validators/validate_normalise_submit_error_codes.sql` |
+| Organisation Control Lists | `supabase/validators/validate_organisation_control_lists.sql` |
 | Organisation Email Domain | `supabase/validators/validate_organisation_email_domain.sql` |
 | Preserve Partial Survey Answers | `supabase/validators/validate_preserve_partial_survey_answers.sql` |
 | Prevent Client Self Assignment | `supabase/validators/validate_prevent_client_self_assignment.sql` |
@@ -506,15 +537,15 @@ The repository contains **42 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 209 |
-| Feature modules | 16 |
-| Server TypeScript files | 27 |
-| Supabase migrations | 49 |
-| Supabase validators | 31 |
-| Database tables detected | 25 |
-| Database functions detected | 50 |
-| Database triggers detected | 6 |
-| Environment keys detected | 42 |
+| Frontend source files | 222 |
+| Feature modules | 17 |
+| Server TypeScript files | 30 |
+| Supabase migrations | 54 |
+| Supabase validators | 34 |
+| Database tables detected | 28 |
+| Database functions detected | 55 |
+| Database triggers detected | 10 |
+| Environment keys detected | 44 |
 | Error codes detected | 25 |
 
 ---
