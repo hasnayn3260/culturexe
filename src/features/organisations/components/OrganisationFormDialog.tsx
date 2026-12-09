@@ -8,8 +8,10 @@ import {
 import {
   AlertCircle,
   Building2,
+  FileClock,
   ImagePlus,
   LoaderCircle,
+  Trash2,
   Upload,
 } from 'lucide-react'
 
@@ -25,6 +27,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useAuth } from '@/hooks/useAuth'
 
 import {
   ORGANISATION_SECTORS,
@@ -38,6 +41,13 @@ import {
   type OrganisationFormErrors,
   type OrganisationFormField,
 } from '../validation'
+import {
+  hasOrganisationDraftContent,
+  loadOrganisationDraft,
+  organisationDraftKey,
+  removeOrganisationDraft,
+  saveOrganisationDraft,
+} from '../utils/organisationDraft'
 
 type OrganisationFormDialogProps = {
   open: boolean
@@ -268,18 +278,82 @@ export default function OrganisationFormDialog({
   onSubmit,
   ownerCandidates = [],
 }: OrganisationFormDialogProps) {
+  const { user } = useAuth() as { user?: { id?: string } | null }
   const [values, setValues] = useState<OrganisationFormValues>(() =>
     valuesFromOrganisation(mode === 'edit' ? organisation : null),
   )
   const [errors, setErrors] = useState<OrganisationFormErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null)
+  const [draftRestored, setDraftRestored] = useState(false)
+  const [draftFileNotice, setDraftFileNotice] = useState(false)
+  const [draftError, setDraftError] = useState<string | null>(null)
+
+  const draftKey = user?.id ? organisationDraftKey(user.id) : null
+
+  function persistDraft(nextValues = values): boolean {
+    if (mode !== 'create' || !draftKey) return false
+
+    try {
+      if (!hasOrganisationDraftContent(nextValues, EMPTY_VALUES)) {
+        removeOrganisationDraft(window.localStorage, draftKey)
+        setDraftSavedAt(null)
+        setDraftError(null)
+        return true
+      }
+
+      const savedAt = saveOrganisationDraft(
+        window.localStorage,
+        draftKey,
+        nextValues,
+      )
+      setDraftSavedAt(savedAt)
+      setDraftError(null)
+      return true
+    } catch {
+      setDraftError('This draft could not be saved in this browser.')
+      return false
+    }
+  }
+
+  function discardDraft() {
+    if (draftKey) removeOrganisationDraft(window.localStorage, draftKey)
+    setValues({ ...EMPTY_VALUES })
+    setErrors({})
+    setSubmitError(null)
+    setDraftSavedAt(null)
+    setDraftRestored(false)
+    setDraftFileNotice(false)
+    setDraftError(null)
+  }
 
   useEffect(() => {
     if (!open) return
-    setValues(valuesFromOrganisation(mode === 'edit' ? organisation : null))
+    const initialValues = valuesFromOrganisation(
+      mode === 'edit' ? organisation : null,
+    )
+    const savedDraft = mode === 'create' && draftKey
+      ? loadOrganisationDraft(window.localStorage, draftKey, initialValues)
+      : null
+
+    setValues(savedDraft?.values || initialValues)
     setErrors({})
     setSubmitError(null)
-  }, [mode, open, organisation])
+    setDraftSavedAt(savedDraft?.savedAt || null)
+    setDraftRestored(Boolean(savedDraft))
+    setDraftFileNotice(Boolean(
+      savedDraft?.omittedFiles.logo || savedDraft?.omittedFiles.banner,
+    ))
+    setDraftError(null)
+  }, [draftKey, mode, open, organisation])
+
+  useEffect(() => {
+    if (!open || mode !== 'create' || !draftKey) return
+    const timer = window.setTimeout(() => persistDraft(values), 500)
+    return () => window.clearTimeout(timer)
+    // persistDraft deliberately reads the latest component state through values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey, mode, open, values])
 
   const logoPreview = useImagePreview(values.logo, organisation?.logoUrl || null)
   const bannerPreview = useImagePreview(
@@ -329,6 +403,11 @@ export default function OrganisationFormDialog({
 
     try {
       await onSubmit(result.data)
+      if (mode === 'create' && draftKey) {
+        removeOrganisationDraft(window.localStorage, draftKey)
+      }
+      setDraftSavedAt(null)
+      setDraftRestored(false)
       onOpenChange(false)
     } catch (error) {
       setSubmitError(
@@ -345,8 +424,13 @@ export default function OrganisationFormDialog({
     ? 'Update the organisation, primary contact and branding details.'
     : 'Create the organisation before assigning users and surveys.'
 
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen && mode === 'create') persistDraft()
+    onOpenChange(nextOpen)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={submitting ? undefined : onOpenChange}>
+    <Dialog open={open} onOpenChange={submitting ? undefined : handleOpenChange}>
       <DialogContent className="max-h-[94vh] overflow-y-auto rounded-[18px] bg-white p-0 text-[#0D1F3C] shadow-[0_24px_64px_rgba(13,31,60,0.20)] ring-0 sm:max-w-[900px]">
         <DialogHeader className="border-b border-[#E8EDF3] px-7 py-6 pr-16">
           <div className="flex items-center gap-3">
@@ -370,6 +454,31 @@ export default function OrganisationFormDialog({
               <span className="font-extrabold text-[#D94A3A]">*</span>
               {' '}Required field
             </p>
+
+            {!isEdit && draftRestored && (
+              <Alert className="border-[#B8E7E2] bg-[#F1FBFA] sm:col-span-2">
+                <FileClock className="text-[#0C8C81]" />
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-[#315D59]">
+                  <span>
+                    Draft restored from this browser
+                    {draftSavedAt
+                      ? ` · ${new Date(draftSavedAt).toLocaleString('en-ZA')}`
+                      : ''}.
+                    {draftFileNotice && ' Select the logo or banner again before creating the organisation.'}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={discardDraft}
+                    className="border-[#B8D8D5] bg-white text-[#526A88]"
+                  >
+                    <Trash2 />
+                    Discard draft
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
 
             {submitError && (
               <Alert
@@ -904,10 +1013,31 @@ export default function OrganisationFormDialog({
           </div>
 
           <DialogFooter className="sticky bottom-0 border-t border-[#E8EDF3] bg-white/95 px-7 py-4 backdrop-blur">
+            {!isEdit && (
+              <div className="mr-auto min-w-0 text-xs text-[#7C8EA5]">
+                {draftError || (
+                  draftSavedAt
+                    ? `Draft saved locally · ${new Date(draftSavedAt).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit', hour12: false })}`
+                    : 'Your progress is saved locally in this browser.'
+                )}
+              </div>
+            )}
+            {!isEdit && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => persistDraft()}
+                disabled={submitting}
+                className="rounded-[10px] border-[#B8D8D5] text-[#0C8C81]"
+              >
+                <FileClock />
+                Save draft
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
               disabled={submitting}
               className="rounded-[10px] border-[#D7E0EA] text-[#526A88]"
             >

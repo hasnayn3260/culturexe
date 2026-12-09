@@ -11,6 +11,10 @@ import type {
   OrganisationOwnerCandidate,
   UpdateManagedOrganisationInput,
 } from '../types'
+import {
+  OrganisationImagePayloadError,
+  prepareOrganisationImages,
+} from '../utils/prepareOrganisationImages'
 
 const ADMIN_ORGANISATIONS_ENDPOINT = '/api/organisations'
 
@@ -34,9 +38,38 @@ type RequestOptions = {
   signal?: AbortSignal
 }
 
+function missingResponseError(status: number): ApiErrorBody {
+  if (status === 400 || status === 422) {
+    return {
+      code: 'CXE-VAL-001',
+      error: 'Check the organisation details and branding images, then try again.',
+    }
+  }
+
+  if (status === 409) {
+    return {
+      code: 'CXE-DATA-002',
+      error: 'This organisation conflicts with existing information. Check its registration number and details.',
+    }
+  }
+
+  return {
+    code: status >= 500 ? 'CXE-SRV-001' : 'CXE-UNK-001',
+    error: status >= 500
+      ? 'Organisation management is temporarily unavailable. Try again shortly.'
+      : 'The organisation request could not be completed. Try again.',
+  }
+}
+
 export class AdminOrganisationsApiError extends CultureXeClientError {
   constructor(error: unknown, status: number) {
-    super(error, status, 'Unable to manage organisations.')
+    super(
+      error,
+      status,
+      status >= 500
+        ? 'Organisation management is temporarily unavailable. Try again shortly.'
+        : 'The organisation request could not be completed. Check the details and try again.',
+    )
     this.name = 'AdminOrganisationsApiError'
   }
 }
@@ -96,9 +129,20 @@ async function organisationsRequest<T>(
 
   const body = await responseBody(response)
   if (!response.ok) {
-    const error = body as ApiErrorBody | null
+    if (response.status === 413) {
+      throw new AdminOrganisationsApiError(
+        {
+          code: 'CXE-FILE-001',
+          error: 'The organisation images are too large to upload together. Use smaller images and try again.',
+        },
+        response.status,
+      )
+    }
+    const error = body && typeof body === 'object'
+      ? body as ApiErrorBody
+      : missingResponseError(response.status)
     throw new AdminOrganisationsApiError(
-      error ?? 'Unable to manage organisations.',
+      error,
       response.status,
     )
   }
@@ -106,11 +150,12 @@ async function organisationsRequest<T>(
   return body as T
 }
 
-function organisationFormData(
+async function organisationFormData(
   values: OrganisationFormValues,
   options: { id?: string; action?: string } = {},
-): FormData {
-  const { logo, banner, ...serializableValues } = values
+): Promise<FormData> {
+  const preparedValues = await prepareOrganisationImages(values)
+  const { logo, banner, ...serializableValues } = preparedValues
   const form = new FormData()
 
   form.set('values', JSON.stringify(serializableValues))
@@ -132,24 +177,44 @@ export async function listManagedOrganisations(
 export async function createManagedOrganisation(
   values: CreateManagedOrganisationInput,
 ): Promise<ManagedOrganisation> {
-  const response = await organisationsRequest<OrganisationResponse>({
-    method: 'POST',
-    body: organisationFormData(values),
-  })
+  try {
+    const response = await organisationsRequest<OrganisationResponse>({
+      method: 'POST',
+      body: await organisationFormData(values),
+    })
 
-  return response.organisation
+    return response.organisation
+  } catch (error) {
+    if (error instanceof OrganisationImagePayloadError) {
+      throw new AdminOrganisationsApiError(
+        { code: error.code, error: error.message },
+        413,
+      )
+    }
+    throw error
+  }
 }
 
 export async function updateManagedOrganisation(
   input: UpdateManagedOrganisationInput,
 ): Promise<ManagedOrganisation> {
   const { id, ...values } = input
-  const response = await organisationsRequest<OrganisationResponse>({
-    method: 'PATCH',
-    body: organisationFormData(values, { id, action: 'update' }),
-  })
+  try {
+    const response = await organisationsRequest<OrganisationResponse>({
+      method: 'PATCH',
+      body: await organisationFormData(values, { id, action: 'update' }),
+    })
 
-  return response.organisation
+    return response.organisation
+  } catch (error) {
+    if (error instanceof OrganisationImagePayloadError) {
+      throw new AdminOrganisationsApiError(
+        { code: error.code, error: error.message },
+        413,
+      )
+    }
+    throw error
+  }
 }
 
 async function setOrganisationStatus(
