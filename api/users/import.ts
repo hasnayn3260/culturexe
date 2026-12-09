@@ -290,6 +290,21 @@ async function listAllAuthUsers(admin: ReturnType<typeof createAdminClient>) {
   return users
 }
 
+async function listAllImportProfiles(admin: ReturnType<typeof createAdminClient>) {
+  const profiles: ProfileRow[] = []
+  const pageSize = 1000
+
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await admin.from('profiles')
+      .select('id, email, org_id, username, phone, active, position')
+      .order('id')
+      .range(offset, offset + pageSize - 1)
+    if (error) throw error
+    profiles.push(...data as ProfileRow[])
+    if (data.length < pageSize) return profiles
+  }
+}
+
 function profilePayload(
   id: string,
   organisationId: string,
@@ -329,20 +344,18 @@ async function prepareRows(
   inputRows: unknown[],
   sourceRowNumbers?: number[],
 ) {
-  const [authUsers, profilesResult, organisationResult] = await Promise.all([
+  const [authUsers, profiles, organisationResult] = await Promise.all([
     listAllAuthUsers(admin),
-    admin.from('profiles').select('id, email, org_id, username, phone, active, position'),
+    listAllImportProfiles(admin),
     admin
       .from('organisations')
       .select('id, name, logo_path, banner_path, email_domain')
       .eq('id', organisationId)
       .maybeSingle(),
   ])
-  if (profilesResult.error) throw profilesResult.error
   if (organisationResult.error) throw organisationResult.error
   if (!organisationResult.data) throw new Error('The selected organisation does not exist.')
 
-  const profiles = (profilesResult.data || []) as ProfileRow[]
   const organisation = organisationResult.data as OrganisationRow
   const authByEmail = new Map(
     authUsers
@@ -352,7 +365,7 @@ async function prepareRows(
   const authByPhone = new Map(
     authUsers
       .filter((user) => user.phone)
-      .map((user) => [normalizePhone(user.phone!), user]),
+      .map((user) => [user.phone!.replace(/\D/g, ''), user]),
   )
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]))
   const profileByEmail = new Map(
@@ -368,7 +381,7 @@ async function prepareRows(
   const profileByPhone = new Map(
     profiles
       .filter((profile) => profile.phone)
-      .map((profile) => [normalizePhone(profile.phone!), profile]),
+      .map((profile) => [profile.phone!.replace(/\D/g, ''), profile]),
   )
   const normalized = inputRows.map((row, index) => ({
     rowNumber: sourceRowNumbers?.[index] || index + 2,
@@ -441,6 +454,7 @@ async function prepareRows(
     }
 
     let message = validateRow(values)
+    const phoneKey = values.phone.replace(/\D/g, '')
     const authUser = authByEmail.get(values.email)
     const existingProfile = authUser
       ? profileById.get(authUser.id)
@@ -461,8 +475,8 @@ async function prepareRows(
         ? { field: 'email', firstRowNumber: seenEmails.get(values.email)! }
         : values.username && seenUsernames.has(values.username)
           ? { field: 'username', firstRowNumber: seenUsernames.get(values.username)! }
-          : values.phone && seenPhones.has(values.phone)
-            ? { field: 'phone number', firstRowNumber: seenPhones.get(values.phone)! }
+          : phoneKey && seenPhones.has(phoneKey)
+            ? { field: 'phone number', firstRowNumber: seenPhones.get(phoneKey)! }
             : null
 
       if (duplicate) {
@@ -478,7 +492,7 @@ async function prepareRows(
 
       seenEmails.set(values.email, row.rowNumber)
       if (values.username) seenUsernames.set(values.username, row.rowNumber)
-      if (values.phone) seenPhones.set(values.phone, row.rowNumber)
+      if (phoneKey) seenPhones.set(phoneKey, row.rowNumber)
     }
     if (!message && existingProfile && existingProfile.org_id !== organisationId) {
       message = 'This user already belongs to another organisation.'
@@ -489,9 +503,9 @@ async function prepareRows(
         message = 'Username is already used by another account.'
       }
     }
-    if (!message && values.phone) {
-      const authPhoneOwner = authByPhone.get(values.phone)
-      const profilePhoneOwner = profileByPhone.get(values.phone)
+    if (!message && phoneKey) {
+      const authPhoneOwner = authByPhone.get(phoneKey)
+      const profilePhoneOwner = profileByPhone.get(phoneKey)
       if (
         (authPhoneOwner && authPhoneOwner.id !== authUser?.id) ||
         (profilePhoneOwner && profilePhoneOwner.id !== authUser?.id)
@@ -499,7 +513,8 @@ async function prepareRows(
         message = 'Phone number already belongs to another account.'
       }
     }
-    if (!message && profileByEmail.has(values.email) && !authUser) {
+    const emailProfile = profileByEmail.get(values.email)
+    if (!message && emailProfile && emailProfile.id !== authUser?.id) {
       message = 'A profile uses this email but its Auth account could not be matched.'
     }
     if (!message && values.managerEmail) {
@@ -838,6 +853,7 @@ async function route(request: Request): Promise<Response> {
       rows?: unknown
       rowNumbers?: unknown
       validateOnly?: unknown
+      previewOnly?: unknown
       linkManagersOnly?: unknown
     }
     try {
@@ -872,6 +888,19 @@ async function route(request: Request): Promise<Response> {
       body.rows,
       rowNumbers,
     )
+    if (body.validateOnly === true && body.previewOnly === true) {
+      return json({
+        results: [
+          ...prepared.validRows.map(({ rowNumber, values, existingUserId }) => ({
+            rowNumber,
+            email: values.email,
+            status: existingUserId ? 'updated' : 'created',
+          })),
+          ...prepared.skippedResults,
+          ...prepared.invalidResults,
+        ].sort((first, second) => first.rowNumber - second.rowNumber),
+      })
+    }
     if (prepared.invalidResults.length > 0) {
       return json({
         error: 'Fix every invalid row before importing.',
@@ -885,6 +914,7 @@ async function route(request: Request): Promise<Response> {
         total: prepared.validRows.length + prepared.skippedResults.length,
         skipped: prepared.skippedResults.length,
         duplicates: prepared.skippedResults.length,
+        results: prepared.skippedResults,
       })
     }
 

@@ -248,6 +248,37 @@ export async function deleteManagedUser(id: string): Promise<void> {
   })
 }
 
+function importRequestRows(organisationId: string, rows: IndexedImportRow[]) {
+  return {
+    organisationId,
+    rows: rows.map(({ values }) => values),
+    rowNumbers: rows.map(({ rowNumber }) => rowNumber),
+  }
+}
+
+export async function previewManagedUserImport(
+  organisationId: string,
+  rows: UserImportValues[],
+  signal?: AbortSignal,
+): Promise<UserImportResult[]> {
+  const { uniqueRows, duplicateResults } = partitionDuplicateImportRows(rows)
+  const response = await adminUsersRequest<{ results?: unknown }>({
+    method: 'POST',
+    body: { ...importRequestRows(organisationId, uniqueRows), validateOnly: true, previewOnly: true },
+    signal,
+  }, ADMIN_USERS_IMPORT_ENDPOINT)
+  const results = readImportResults(response?.results)
+  const checkedRows = new Set(results.map(({ rowNumber }) => rowNumber))
+  if (
+    results.length !== uniqueRows.length ||
+    uniqueRows.some(({ rowNumber }) => !checkedRows.has(rowNumber)) ||
+    results.some(({ status }) => status === 'pending')
+  ) {
+    throw new Error('The server returned an incomplete import preview. Retry the check.')
+  }
+  return [...results, ...duplicateResults]
+}
+
 export async function importManagedUsers(
   organisationId: string,
   rows: UserImportValues[],
@@ -260,14 +291,14 @@ export async function importManagedUsers(
 
   // Validate the complete set of rows that will be processed before creating anything. This preserves the
   // all-or-nothing validation contract even though execution is batched.
-  await requestImport<{ valid: true; total: number }>({
-    organisationId,
-    rows: uniqueRows.map(({ values }) => values),
-    rowNumbers: uniqueRows.map(({ rowNumber }) => rowNumber),
+  const validation = await requestImport<{ results?: UserImportResult[] }>({
+    ...importRequestRows(organisationId, uniqueRows),
     validateOnly: true,
   })
 
-  const indexedRows = [...uniqueRows]
+  const skippedResults = [...duplicateResults, ...(validation.results ?? [])]
+  const skippedRowNumbers = new Set(skippedResults.map(({ rowNumber }) => rowNumber))
+  const indexedRows = uniqueRows.filter(({ rowNumber }) => !skippedRowNumbers.has(rowNumber))
   const priority = (position: UserImportValues['position']) => {
     if (position === 'Senior Manager') return 0
     if (position === 'Manager') return 1
@@ -278,9 +309,9 @@ export async function importManagedUsers(
     first.rowNumber - second.rowNumber,
   )
 
-  const results: UserImportResult[] = [...duplicateResults]
+  const results: UserImportResult[] = [...skippedResults]
   onProgress?.({ completed: 0, total: rows.length, percentage: 0 })
-  duplicateResults.forEach((result, index) => {
+  skippedResults.forEach((result, index) => {
     const completed = index + 1
     onProgress?.({
       completed,
@@ -301,7 +332,7 @@ export async function importManagedUsers(
     })
     results.push(...response.results)
 
-    const completed = duplicateResults.length + offset + batch.length
+    const completed = skippedResults.length + offset + batch.length
     onProgress?.({
       completed,
       total: rows.length,

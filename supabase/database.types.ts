@@ -351,6 +351,40 @@ export type Database = {
         }
         Relationships: []
       }
+      control_values: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          kind: string
+          normalised_value: string | null
+          updated_at: string
+          updated_by: string | null
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind: string
+          normalised_value?: never
+          updated_at?: string
+          updated_by?: string | null
+          value: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind?: string
+          normalised_value?: never
+          updated_at?: string
+          updated_by?: string | null
+          value?: string
+        }
+        Relationships: []
+      }
       feature_request_attachments: {
         Row: {
           content_type: string
@@ -795,37 +829,49 @@ export type Database = {
           },
         ]
       }
-      control_values: {
+      onboarding_email_queue: {
         Row: {
-          active: boolean
+          attempts: number
+          claimed_at: string | null
           created_at: string
           id: string
-          kind: string
-          normalised_value: string | null
+          last_error_code: string | null
+          last_error_message: string | null
+          next_attempt_at: string
+          postmark_message_id: string | null
+          sent_at: string | null
+          status: string
           updated_at: string
-          updated_by: string | null
-          value: string
+          user_id: string
         }
         ComputedFields: never
         Insert: {
-          active?: boolean
+          attempts?: number
+          claimed_at?: string | null
           created_at?: string
           id?: string
-          kind: string
-          normalised_value?: never
+          last_error_code?: string | null
+          last_error_message?: string | null
+          next_attempt_at?: string
+          postmark_message_id?: string | null
+          sent_at?: string | null
+          status?: string
           updated_at?: string
-          updated_by?: string | null
-          value: string
+          user_id: string
         }
         Update: {
-          active?: boolean
+          attempts?: number
+          claimed_at?: string | null
           created_at?: string
           id?: string
-          kind?: string
-          normalised_value?: never
+          last_error_code?: string | null
+          last_error_message?: string | null
+          next_attempt_at?: string
+          postmark_message_id?: string | null
+          sent_at?: string | null
+          status?: string
           updated_at?: string
-          updated_by?: string | null
-          value?: string
+          user_id?: string
         }
         Relationships: []
       }
@@ -984,6 +1030,7 @@ export type Database = {
           onboarding_completed_at: string | null
           onboarding_email_message_id: string | null
           onboarding_email_sent_at: string | null
+          onboarding_password_change_claimed_at: string | null
           org_id: string | null
           phone: string | null
           position: string | null
@@ -1008,6 +1055,7 @@ export type Database = {
           onboarding_completed_at?: string | null
           onboarding_email_message_id?: string | null
           onboarding_email_sent_at?: string | null
+          onboarding_password_change_claimed_at?: string | null
           org_id?: string | null
           phone?: string | null
           position?: string | null
@@ -1031,6 +1079,7 @@ export type Database = {
           onboarding_completed_at?: string | null
           onboarding_email_message_id?: string | null
           onboarding_email_sent_at?: string | null
+          onboarding_password_change_claimed_at?: string | null
           org_id?: string | null
           phone?: string | null
           position?: string | null
@@ -1764,6 +1813,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      claim_onboarding_email_jobs: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          id: string
+          user_id: string
+        }[]
+      }
       client_email_mfa_verified: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -2108,6 +2165,10 @@ export type Database = {
       survey_accepting_responses: {
         Args: { p_respondent_id: string; p_survey_id: string }
         Returns: boolean
+      }
+      temporary_access_state: {
+        Args: { p_action: string; p_session_id: string; p_user_id: string }
+        Returns: Json
       }
     }
     Enums: {

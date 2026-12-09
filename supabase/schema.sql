@@ -151,6 +151,44 @@ $$;
 ALTER FUNCTION "public"."can_read_survey_engagement"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."claim_onboarding_email_jobs"("p_limit" integer DEFAULT 25) RETURNS TABLE("id" "uuid", "user_id" "uuid", "attempts" integer)
+    LANGUAGE "sql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  with candidates as (
+    select queue.id
+    from public.onboarding_email_queue as queue
+    where queue.sent_at is null
+      and queue.next_attempt_at <= now()
+      and (
+        queue.status in ('pending', 'paused')
+        or (
+          queue.status = 'processing'
+          and queue.claimed_at < now() - interval '15 minutes'
+        )
+      )
+    order by queue.next_attempt_at, queue.created_at
+    for update skip locked
+    limit least(greatest(coalesce(p_limit, 25), 1), 100)
+  ),
+  claimed as (
+    update public.onboarding_email_queue as queue
+    set status = 'processing',
+        attempts = queue.attempts + 1,
+        claimed_at = now(),
+        updated_at = now()
+    from candidates
+    where queue.id = candidates.id
+    returning queue.id, queue.user_id, queue.attempts
+  )
+  select claimed.id, claimed.user_id, claimed.attempts
+  from claimed;
+$$;
+
+
+ALTER FUNCTION "public"."claim_onboarding_email_jobs"("p_limit" integer) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."client_email_mfa_verified"() RETURNS boolean
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -211,23 +249,20 @@ begin
     return;
   end if;
 
-  select profile.role, coalesce(profile.must_change_password, false)
+  select profile.role, profile.must_change_password
   into v_role, v_must_change_password
   from public.profiles as profile
   where profile.id = auth.uid();
 
-  if v_role not in ('client', 'organisation_owner') then
-    return;
-  end if;
-
   if v_method = 'GET' and v_path = '/profiles' then
     return;
   end if;
-
-  if v_method = 'PATCH' and v_path = '/profiles' and v_must_change_password then
+  if v_must_change_password then
+    raise exception using errcode = 'P0001', message = 'Complete temporary password setup before continuing.';
+  end if;
+  if v_role not in ('client', 'organisation_owner') then
     return;
   end if;
-
   if not public.client_email_mfa_verified() then
     raise exception using
       errcode = 'P0001',
@@ -1611,6 +1646,30 @@ $$;
 ALTER FUNCTION "public"."mark_home_notification_read"("p_notification_key" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."protect_temporary_access_fields"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO ''
+    AS $$
+begin
+  if auth.uid() is not null and auth.role() is distinct from 'service_role' then
+    if (new.must_change_password, new.temporary_password_issued_at,
+        new.onboarding_completed_at, new.onboarding_email_message_id,
+        new.onboarding_email_sent_at, new.onboarding_password_change_claimed_at)
+       is distinct from
+       (old.must_change_password, old.temporary_password_issued_at,
+        old.onboarding_completed_at, old.onboarding_email_message_id,
+        old.onboarding_email_sent_at, old.onboarding_password_change_claimed_at) then
+      raise exception using errcode = '42501', message = 'Temporary access fields are managed by the server.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."protect_temporary_access_fields"() OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."record_survey_access"("p_token" "uuid", "p_access_id" "uuid") RETURNS TABLE("respondent_id" "uuid", "first_accessed_at" timestamp with time zone, "last_accessed_at" timestamp with time zone, "access_count" integer, "access_type" "text")
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public', 'pg_temp'
@@ -2482,6 +2541,100 @@ $$;
 ALTER FUNCTION "public"."sync_profile_control_values"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."temporary_access_state"("p_user_id" "uuid", "p_session_id" "uuid", "p_action" "text") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  v_session_at timestamptz;
+  v_profile public.profiles%rowtype;
+  v_queue_status text;
+  v_now timestamptz;
+  v_expires_at timestamptz;
+begin
+  select created_at into v_session_at
+  from auth.sessions
+  where id = p_session_id and user_id = p_user_id;
+
+  if v_session_at is null then
+    return jsonb_build_object('state', 'sign_in_again');
+  end if;
+
+  select * into v_profile
+  from public.profiles
+  where id = p_user_id
+  for update;
+
+  if not found or v_profile.active is false then
+    return jsonb_build_object('state', 'unavailable');
+  end if;
+  if not v_profile.must_change_password then
+    return jsonb_build_object('state', 'complete');
+  end if;
+
+  if exists (
+    select 1 from public.impersonation_sessions as impersonation
+    where impersonation.target_user_id = p_user_id
+      and impersonation.end_reason is distinct from 'start_failed'
+      and v_session_at between impersonation.started_at
+        and least(impersonation.ended_at, impersonation.expires_at)
+  ) then
+    return jsonb_build_object('state', 'unavailable');
+  end if;
+
+  v_now := clock_timestamp();
+  if v_profile.onboarding_password_change_claimed_at > v_now - interval '2 minutes' then
+    return jsonb_build_object('state', 'finishing');
+  end if;
+
+  select status into v_queue_status
+  from public.onboarding_email_queue
+  where user_id = p_user_id;
+
+  if v_queue_status in ('pending', 'processing', 'paused') then
+    return jsonb_build_object('state', 'queued');
+  end if;
+
+  if v_profile.temporary_password_issued_at > v_session_at then
+    return jsonb_build_object('state', 'sign_in_again');
+  end if;
+
+  v_expires_at := v_profile.onboarding_email_sent_at + interval '720 hours';
+  if v_expires_at is null or v_expires_at <= v_now then
+    if p_action = 'resend' then
+      insert into public.onboarding_email_queue as queue (user_id)
+      values (p_user_id)
+      on conflict (user_id) do update set
+        status = 'pending',
+        attempts = 0,
+        next_attempt_at = v_now,
+        claimed_at = null,
+        last_error_code = null,
+        last_error_message = null,
+        postmark_message_id = null,
+        sent_at = null,
+        updated_at = v_now
+      where queue.status in ('sent', 'failed');
+      return jsonb_build_object('state', 'queued');
+    end if;
+    return jsonb_build_object('state', case when v_expires_at is null then 'email_needed' else 'expired' end);
+  end if;
+
+  if p_action = 'claim' then
+    update public.profiles
+    set onboarding_password_change_claimed_at = v_now
+    where id = p_user_id;
+    return jsonb_build_object('state', 'ready', 'claimedAt', v_now);
+  end if;
+
+  return jsonb_build_object('state', 'ready', 'expiresAt', v_expires_at);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."temporary_access_state"("p_user_id" "uuid", "p_session_id" "uuid", "p_action" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."touch_control_value"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -2969,6 +3122,29 @@ COMMENT ON TABLE "public"."news_updates" IS 'Client-facing announcements managed
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."onboarding_email_queue" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "status" "text" DEFAULT 'pending'::"text" NOT NULL,
+    "attempts" integer DEFAULT 0 NOT NULL,
+    "next_attempt_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "claimed_at" timestamp with time zone,
+    "last_error_code" "text",
+    "last_error_message" "text",
+    "postmark_message_id" "text",
+    "sent_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "onboarding_email_queue_attempts_check" CHECK (("attempts" >= 0)),
+    CONSTRAINT "onboarding_email_queue_status_check" CHECK (("status" = ANY (ARRAY['pending'::"text", 'processing'::"text", 'paused'::"text", 'sent'::"text", 'failed'::"text"])))
+);
+
+ALTER TABLE ONLY "public"."onboarding_email_queue" FORCE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."onboarding_email_queue" OWNER TO "postgres";
+
+
 CREATE TABLE IF NOT EXISTS "public"."organisations" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "name" "text" NOT NULL,
@@ -3071,6 +3247,7 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "onboarding_completed_at" timestamp with time zone,
     "onboarding_email_message_id" "text",
     "onboarding_email_sent_at" timestamp with time zone,
+    "onboarding_password_change_claimed_at" timestamp with time zone,
     CONSTRAINT "profiles_position_check" CHECK (("position" = ANY (ARRAY['Executive'::"text", 'Senior Manager'::"text", 'Manager'::"text", 'Team Lead'::"text", 'Supervisor'::"text", 'Senior Employee'::"text", 'Employee'::"text", 'Intern'::"text", 'Contractor'::"text", 'Other'::"text"])))
 );
 
@@ -3519,6 +3696,16 @@ ALTER TABLE ONLY "public"."news_updates"
 
 
 
+ALTER TABLE ONLY "public"."onboarding_email_queue"
+    ADD CONSTRAINT "onboarding_email_queue_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."onboarding_email_queue"
+    ADD CONSTRAINT "onboarding_email_queue_user_id_key" UNIQUE ("user_id");
+
+
+
 ALTER TABLE ONLY "public"."organisations"
     ADD CONSTRAINT "organisations_pkey" PRIMARY KEY ("id");
 
@@ -3720,6 +3907,10 @@ CREATE INDEX "news_updates_published_at_idx" ON "public"."news_updates" USING "b
 
 
 
+CREATE INDEX "onboarding_email_queue_due_idx" ON "public"."onboarding_email_queue" USING "btree" ("status", "next_attempt_at", "created_at") WHERE ("sent_at" IS NULL);
+
+
+
 CREATE INDEX "organisations_country_idx" ON "public"."organisations" USING "btree" ("country");
 
 
@@ -3849,6 +4040,10 @@ CREATE OR REPLACE TRIGGER "profiles_privilege_lock" BEFORE UPDATE ON "public"."p
 
 
 CREATE OR REPLACE TRIGGER "profiles_sync_control_values" AFTER INSERT OR UPDATE ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."sync_profile_control_values"();
+
+
+
+CREATE OR REPLACE TRIGGER "protect_temporary_access_fields" BEFORE UPDATE ON "public"."profiles" FOR EACH ROW EXECUTE FUNCTION "public"."protect_temporary_access_fields"();
 
 
 
@@ -3995,6 +4190,11 @@ ALTER TABLE ONLY "public"."news_update_views"
 
 ALTER TABLE ONLY "public"."news_updates"
     ADD CONSTRAINT "news_updates_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."onboarding_email_queue"
+    ADD CONSTRAINT "onboarding_email_queue_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
 
 
 
@@ -4263,6 +4463,9 @@ CREATE POLICY "news_updates_staff_all" ON "public"."news_updates" TO "authentica
 
 
 
+ALTER TABLE "public"."onboarding_email_queue" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."organisations" ENABLE ROW LEVEL SECURITY;
 
 
@@ -4446,6 +4649,11 @@ GRANT ALL ON FUNCTION "public"."can_read_news_update"("p_news_update_id" "uuid")
 REVOKE ALL ON FUNCTION "public"."can_read_survey_engagement"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."can_read_survey_engagement"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."can_read_survey_engagement"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."claim_onboarding_email_jobs"("p_limit" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."claim_onboarding_email_jobs"("p_limit" integer) TO "service_role";
 
 
 
@@ -4634,6 +4842,11 @@ GRANT ALL ON FUNCTION "public"."mark_home_notification_read"("p_notification_key
 
 
 
+REVOKE ALL ON FUNCTION "public"."protect_temporary_access_fields"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."protect_temporary_access_fields"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."record_survey_access"("p_token" "uuid", "p_access_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."record_survey_access"("p_token" "uuid", "p_access_id" "uuid") TO "anon";
 GRANT ALL ON FUNCTION "public"."record_survey_access"("p_token" "uuid", "p_access_id" "uuid") TO "authenticated";
@@ -4738,6 +4951,11 @@ GRANT ALL ON FUNCTION "public"."sync_profile_control_values"() TO "service_role"
 
 
 
+REVOKE ALL ON FUNCTION "public"."temporary_access_state"("p_user_id" "uuid", "p_session_id" "uuid", "p_action" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."temporary_access_state"("p_user_id" "uuid", "p_session_id" "uuid", "p_action" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."touch_control_value"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."touch_control_value"() TO "service_role";
 
@@ -4829,6 +5047,10 @@ GRANT ALL ON TABLE "public"."news_update_views" TO "service_role";
 
 GRANT ALL ON TABLE "public"."news_updates" TO "authenticated";
 GRANT ALL ON TABLE "public"."news_updates" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."onboarding_email_queue" TO "service_role";
 
 
 

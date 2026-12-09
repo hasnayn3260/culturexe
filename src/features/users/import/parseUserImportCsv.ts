@@ -350,7 +350,7 @@ export function parseUserImportCsv(
     const candidates = [
       { field: 'email' as const, label: 'Email', value: row.values.email, seen: seenEmails },
       { field: 'username' as const, label: 'Username', value: row.values.username, seen: seenUsernames },
-      { field: 'phone' as const, label: 'Phone number', value: row.values.phone, seen: seenPhones },
+      { field: 'phone' as const, label: 'Phone number', value: row.values.phone.replace(/\D/g, ''), seen: seenPhones },
     ]
     const duplicate = candidates.find(({ value, seen }) => value && seen.has(value))
 
