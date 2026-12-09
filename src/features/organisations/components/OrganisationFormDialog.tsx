@@ -282,7 +282,7 @@ export default function OrganisationFormDialog({
   onSubmit,
   ownerCandidates = [],
 }: OrganisationFormDialogProps) {
-  const controlLists = useControlLists(organisation?.id)
+  const controlLists = useControlLists()
   const { user } = useAuth() as { user?: { id?: string } | null }
   const [values, setValues] = useState<OrganisationFormValues>(() =>
     valuesFromOrganisation(mode === 'edit' ? organisation : null),
@@ -877,7 +877,7 @@ export default function OrganisationFormDialog({
                   onValueChange={(value) => setField('contactJobTitle', value)}
                   invalid={Boolean(errors.contactJobTitle)}
                   createLabel="job title"
-                  onCreate={organisation?.id ? (value) => controlLists.add('job_title', value) : async () => undefined}
+                  onCreate={(value) => controlLists.add('job_title', value)}
                   disabled={submitting}
                 />
                 <FieldError message={errors.contactJobTitle} />
@@ -895,7 +895,7 @@ export default function OrganisationFormDialog({
                   onValueChange={(value) => setField('contactDepartment', value)}
                   invalid={Boolean(errors.contactDepartment)}
                   createLabel="department"
-                  onCreate={organisation?.id ? (value) => controlLists.add('department', value) : async () => undefined}
+                  onCreate={(value) => controlLists.add('department', value)}
                   disabled={submitting}
                 />
                 <FieldError message={errors.contactDepartment} />

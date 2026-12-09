@@ -795,6 +795,40 @@ export type Database = {
           },
         ]
       }
+      control_values: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          kind: string
+          normalised_value: string | null
+          updated_at: string
+          updated_by: string | null
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind: string
+          normalised_value?: never
+          updated_at?: string
+          updated_by?: string | null
+          value: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          kind?: string
+          normalised_value?: never
+          updated_at?: string
+          updated_by?: string | null
+          value?: string
+        }
+        Relationships: []
+      }
       organisations: {
         Row: {
           address_line_1: string | null

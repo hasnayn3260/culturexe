@@ -26,14 +26,13 @@ async function request<T>(path = '', options: RequestInit = {}): Promise<T> {
   return body as T
 }
 
-export async function listControlValues(organisationId?: string, signal?: AbortSignal) {
-  const query = organisationId ? `?organisationId=${encodeURIComponent(organisationId)}` : ''
-  return (await request<ResponseBody>(query, { signal })).values
+export async function listControlValues(signal?: AbortSignal) {
+  return (await request<ResponseBody>('', { signal })).values
 }
 
-export async function createControlValue(organisationId: string, kind: ControlListKind, value: string) {
+export async function createControlValue(kind: ControlListKind, value: string) {
   return (await request<{ value: ControlListValue }>('', {
-    method: 'POST', body: JSON.stringify({ organisationId, kind, value }),
+    method: 'POST', body: JSON.stringify({ kind, value }),
   })).value
 }
 

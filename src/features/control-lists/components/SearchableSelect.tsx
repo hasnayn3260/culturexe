@@ -23,7 +23,6 @@ export default function SearchableSelect({ id, value, options, placeholder, onVa
   const root = useRef<HTMLDivElement>(null)
   const filtered = useMemo(() => options.filter((option) => `${option.label || option.value} ${option.value}`.toLowerCase().includes(query.trim().toLowerCase())), [options, query])
   const selected = options.find((option) => option.value === value)
-  const exact = options.some((option) => option.value.localeCompare(query.trim(), undefined, { sensitivity: 'base' }) === 0)
 
   useEffect(() => {
     const close = (event: MouseEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false) }
@@ -59,7 +58,7 @@ export default function SearchableSelect({ id, value, options, placeholder, onVa
           {filtered.map((option) => <button type="button" key={option.value} onClick={() => { onValueChange(option.value); setOpen(false); setQuery('') }} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-[#EEF8F7]"><span>{option.label || option.value}</span>{option.value === value && <Check className="size-4 text-[#0A8A7E]" />}</button>)}
           {!filtered.length && <p className="px-3 py-3 text-sm text-[#8A9BB0]">No matching options.</p>}
         </div>
-        {onCreate && query.trim() && !exact && <button type="button" onClick={() => { setDraft(query.trim()); setOpen(false); setCreateOpen(true) }} className="flex w-full items-center gap-2 border-t px-3 py-2.5 text-sm font-bold text-[#087C72] hover:bg-[#EEF8F7]"><Plus className="size-4" />Add {createLabel?.toLowerCase() || 'option'} “{query.trim()}”</button>}
+        {onCreate && <button type="button" onClick={() => { setDraft(query.trim()); setOpen(false); setCreateOpen(true) }} className="flex w-full items-center gap-2 border-t px-3 py-2.5 text-sm font-bold text-[#087C72] hover:bg-[#EEF8F7]"><Plus className="size-4" />Add new {createLabel?.toLowerCase() || 'option'}</button>}
       </div>}
     </div>
     <Dialog
@@ -73,7 +72,7 @@ export default function SearchableSelect({ id, value, options, placeholder, onVa
         <DialogHeader>
           <DialogTitle>Add {createLabel || 'option'}</DialogTitle>
           <DialogDescription>
-            This value will be selected and retained in the organisation's control list.
+            This value will be selected and added to the shared platform control list.
           </DialogDescription>
         </DialogHeader>
         <div>
