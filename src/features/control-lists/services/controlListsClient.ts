@@ -30,8 +30,8 @@ async function token() {
   return session.access_token
 }
 
-async function request(options: RequestInit): Promise<Record<string, unknown>> {
-  const response = await fetch(ENDPOINT, {
+async function request(options: RequestInit, endpoint = ENDPOINT): Promise<Record<string, unknown>> {
+  const response = await fetch(endpoint, {
     ...options,
     headers: {
       Authorization: `Bearer ${await token()}`,
@@ -49,6 +49,16 @@ export async function listControlValues(signal?: AbortSignal) {
   const { values } = await request({ signal })
   if (!Array.isArray(values) || !values.every(isControlValue)) throw invalidResponse()
   return values
+}
+
+export async function listProfileChoices(signal: AbortSignal) {
+  const { values, branches, sites } = await request({ signal }, `${ENDPOINT}?scope=profile`)
+  if (!Array.isArray(values) || !values.every(isControlValue) ||
+      !Array.isArray(branches) || !branches.every((value): value is string => typeof value === 'string') ||
+      !Array.isArray(sites) || !sites.every((value): value is string => typeof value === 'string')) {
+    throw invalidResponse()
+  }
+  return { values, branches, sites }
 }
 
 async function saveControlValue(method: 'POST' | 'PATCH', body: object) {

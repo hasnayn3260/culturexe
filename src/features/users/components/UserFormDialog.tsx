@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AlertCircle, LoaderCircle, UserPen, UserPlus } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PhoneNumberInput, type PhoneNumberInputHandle } from '@/components/ui/phone-number-input'
+import { SuggestedInput } from '@/components/ui/suggested-input'
 import SearchableSelect from '@/features/control-lists/components/SearchableSelect'
 import { useControlLists } from '@/features/control-lists/hooks/useControlLists'
 
@@ -102,10 +104,10 @@ function valuesFromUser(user?: ManagedUser | null): UserFormValues {
   }
 }
 
-function FieldError({ message }: { message?: string }) {
+function FieldError({ id, message }: { id?: string; message?: string }) {
   if (!message) return null
 
-  return <p className="mt-1 text-xs font-medium text-[#D94A3A]">{message}</p>
+  return <p id={id} className="mt-1 text-xs font-medium text-[#D94A3A]">{message}</p>
 }
 
 function FieldLabel({
@@ -145,6 +147,7 @@ export default function UserFormDialog({
   const controlLists = useControlLists()
   const [errors, setErrors] = useState<UserFormErrors>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const phoneField = useRef<PhoneNumberInputHandle>(null)
 
   useEffect(() => {
     if (!open) return
@@ -171,6 +174,14 @@ export default function UserFormDialog({
       )
   }, [user?.id, users, values.organisationId])
 
+  const places = useMemo(() => {
+    const members = values.organisationId ? users.filter((candidate) => candidate.organisationId === values.organisationId) : []
+    return {
+      branches: [...new Set(members.flatMap(({ branch }) => branch?.trim() || []))].sort(),
+      sites: [...new Set(members.flatMap(({ locationSite }) => locationSite?.trim() || []))].sort(),
+    }
+  }, [users, values.organisationId])
+
   function setField<Field extends UserFormField>(
     field: Field,
     value: UserFormValues[Field],
@@ -187,10 +198,14 @@ export default function UserFormDialog({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const result = validateUserForm(values, { currentUserId: user?.id })
+    const phone = phoneField.current?.read() ?? { value: values.phone, error: null }
+    const result = validateUserForm({ ...values, phone: phone.value }, { currentUserId: user?.id })
 
-    if (!result.success) {
-      setErrors(result.errors)
+    if (phone.error || !result.success) {
+      setErrors({
+        ...(result.success ? {} : result.errors),
+        ...(phone.error ? { phone: phone.error } : {}),
+      })
       return
     }
 
@@ -290,18 +305,20 @@ export default function UserFormDialog({
 
             <div>
               <FieldLabel htmlFor="user-phone">Phone</FieldLabel>
-              <Input
+              <PhoneNumberInput
+                key={`${open}-${user?.id ?? 'new'}`}
+                ref={phoneField}
                 id="user-phone"
-                type="tel"
-                value={values.phone}
-                onChange={(event) => setField('phone', event.target.value)}
-                aria-invalid={Boolean(errors.phone)}
+                initialValue={mode === 'edit' ? user?.phone || '' : ''}
+                invalid={Boolean(errors.phone)}
                 className={inputClassName}
-                placeholder="+27 00 000 0000"
-                autoComplete="tel"
                 disabled={submitting}
+                onEdit={() => {
+                  setErrors((current) => current.phone ? { ...current, phone: undefined } : current)
+                  setSubmitError(null)
+                }}
               />
-              <FieldError message={errors.phone} />
+              <FieldError id="user-phone-error" message={errors.phone} />
             </div>
 
             <div>
@@ -338,6 +355,8 @@ export default function UserFormDialog({
                   setField('managerId', '')
                   setField('department', '')
                   setField('jobTitle', '')
+                  setField('branch', '')
+                  setField('locationSite', '')
                 }}
                 aria-invalid={Boolean(errors.organisationId)}
                 className={selectClassName}
@@ -372,6 +391,7 @@ export default function UserFormDialog({
                 placeholder="Search departments"
                 onValueChange={(value) => setField('department', value)}
                 invalid={Boolean(errors.department)}
+                required={requiresEmploymentDetails}
                 createLabel="department"
                 onCreate={(value) => controlLists.add('department', value)}
                 disabled={submitting}
@@ -386,13 +406,14 @@ export default function UserFormDialog({
               >
                 Branch
               </FieldLabel>
-              <Input
+              <SuggestedInput
                 id="user-branch"
+                options={places.branches}
                 value={values.branch}
                 onChange={(event) => setField('branch', event.target.value)}
                 aria-invalid={Boolean(errors.branch)}
                 className={inputClassName}
-                placeholder="e.g. Head Office"
+                placeholder="Select or enter a branch"
                 required={requiresEmploymentDetails}
                 disabled={submitting}
               />
@@ -401,22 +422,22 @@ export default function UserFormDialog({
 
             <div>
               <FieldLabel htmlFor="user-manager">Manager</FieldLabel>
-              <select
+              <SearchableSelect
                 id="user-manager"
                 value={values.managerId}
-                onChange={(event) => setField('managerId', event.target.value)}
-                aria-invalid={Boolean(errors.managerId)}
-                className={selectClassName}
+                options={[
+                  { value: '', label: 'No manager' },
+                  ...managerOptions.map((manager) => ({
+                    value: manager.id,
+                    label: `${manager.fullName || manager.email || manager.id} — ${manager.position}`,
+                  })),
+                ]}
+                missingValueLabel="Previously assigned manager"
+                placeholder="Search managers"
+                onValueChange={(value) => setField('managerId', value)}
+                invalid={Boolean(errors.managerId)}
                 disabled={submitting || !values.organisationId}
-              >
-                <option value="">No manager</option>
-                {managerOptions.map((manager) => (
-                  <option key={manager.id} value={manager.id}>
-                    {manager.fullName || manager.email || manager.id}
-                    {manager.position ? ` — ${manager.position}` : ''}
-                  </option>
-                ))}
-              </select>
+              />
               <FieldError message={errors.managerId} />
             </div>
 
@@ -427,13 +448,14 @@ export default function UserFormDialog({
               >
                 Location/site
               </FieldLabel>
-              <Input
+              <SuggestedInput
                 id="user-location"
+                options={places.sites}
                 value={values.locationSite}
                 onChange={(event) => setField('locationSite', event.target.value)}
                 aria-invalid={Boolean(errors.locationSite)}
                 className={inputClassName}
-                placeholder="e.g. Johannesburg"
+                placeholder="Select or enter a location"
                 required={requiresEmploymentDetails}
                 disabled={submitting}
               />
@@ -456,6 +478,7 @@ export default function UserFormDialog({
                 placeholder="Search job titles"
                 onValueChange={(value) => setField('jobTitle', value)}
                 invalid={Boolean(errors.jobTitle)}
+                required={requiresEmploymentDetails}
                 createLabel="job title"
                 onCreate={(value) => controlLists.add('job_title', value)}
                 disabled={submitting}

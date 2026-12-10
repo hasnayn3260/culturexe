@@ -1,5 +1,6 @@
 import { createClient, type User } from '@supabase/supabase-js'
 
+import { normalizeUserImportPhone } from '../../shared/userImportPhone.js'
 import type { UserOnboardingStatus } from '../../src/features/users/types.js'
 import { describeError, normaliseApiPayload } from '../errors.js'
 import { queueTemporaryAccessEmail } from './onboardingEmailQueue.js'
@@ -215,10 +216,12 @@ function validateValues(value: unknown): ValidationResult {
   const input = value as Record<string, unknown>
   const role = cleanString(input.role) as PlatformRole
   const position = cleanString(input.position) as EmploymentPosition | ''
+  const phone = normalizeUserImportPhone(cleanString(input.phone))
+  if (phone.error) return { success: false, message: phone.error }
   const data: UserValues = {
     fullName: cleanString(input.fullName).replace(/\s+/g, ' '),
     email: cleanString(input.email).toLowerCase(),
-    phone: cleanString(input.phone),
+    phone: phone.value,
     organisationId: cleanString(input.organisationId),
     department: cleanString(input.department),
     branch: cleanString(input.branch),

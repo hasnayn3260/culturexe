@@ -14,7 +14,7 @@ function adminClient() {
 }
 type AuthenticationResult =
   | { ok: false; response: Response }
-  | { ok: true; admin: SupabaseClient; user: User }
+  | { ok: true; admin: SupabaseClient; user: User; role: string; organisationId: string | null }
 
 async function authenticate(request: Request): Promise<AuthenticationResult> {
   const token = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
@@ -22,19 +22,51 @@ async function authenticate(request: Request): Promise<AuthenticationResult> {
   const admin = adminClient()
   const { data: { user }, error } = await admin.auth.getUser(token)
   if (error || !user) return { ok: false, response: json({ error: 'Your session is invalid or expired.' }, 401) }
-  const { data: profile, error: profileError } = await admin.from('profiles').select('role, active').eq('id', user.id).maybeSingle()
+  const { data: profile, error: profileError } = await admin.from('profiles').select('role, active, org_id').eq('id', user.id).maybeSingle()
   if (profileError) throw profileError
-  if (profile?.role !== 'superadmin' || profile.active === false) return { ok: false, response: json({ error: 'Super-admin access is required.' }, 403) }
-  return { ok: true, admin, user }
+  if (!profile?.role || profile.active === false) return { ok: false, response: json({ error: 'An enabled profile is required.' }, 403) }
+  return { ok: true, admin, user, role: profile.role, organisationId: profile.org_id }
 }
 function map(row: Record<string, unknown>) { return { id: row.id, kind: row.kind, value: row.value, active: row.active, createdAt: row.created_at, updatedAt: row.updated_at } }
 function validKind(value: unknown): value is Kind { return value === 'department' || value === 'job_title' }
 function clean(value: unknown) { return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '' }
+
+async function listOrganisationPlaces(admin: SupabaseClient, organisationId: string | null) {
+  const branches = new Set<string>()
+  const sites = new Set<string>()
+  if (organisationId) {
+    const pageSize = 500
+    for (let start = 0; ; start += pageSize) {
+      const { data, error } = await admin.from('profiles')
+        .select('branch, location_site')
+        .eq('org_id', organisationId)
+        .order('id')
+        .range(start, start + pageSize - 1)
+      if (error) throw error
+      for (const row of data) {
+        if (row.branch?.trim()) branches.add(row.branch.trim())
+        if (row.location_site?.trim()) sites.add(row.location_site.trim())
+      }
+      if (data.length < pageSize) break
+    }
+  }
+  return { branches: [...branches].sort(), sites: [...sites].sort() }
+}
+
 async function route(request: Request): Promise<Response> {
   try {
     const auth = await authenticate(request)
     if (!auth.ok) return auth.response
     const { admin, user } = auth
+    if (request.method === 'GET' && new URL(request.url).searchParams.get('scope') === 'profile') {
+      const [controls, places] = await Promise.all([
+        admin.from('control_values').select('*').eq('active', true).order('kind').order('value'),
+        listOrganisationPlaces(admin, auth.organisationId),
+      ])
+      if (controls.error) throw controls.error
+      return json({ values: (controls.data || []).map(map), ...places })
+    }
+    if (auth.role !== 'superadmin') return json({ error: 'Super-admin access is required.' }, 403)
     if (request.method === 'GET') {
       const { data, error } = await admin.from('control_values').select('*').order('kind').order('value')
       if (error) throw error

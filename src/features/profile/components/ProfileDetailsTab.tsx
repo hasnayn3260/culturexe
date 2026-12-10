@@ -1,10 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CheckCircle2, CircleAlert, LoaderCircle } from 'lucide-react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PhoneNumberInput, type PhoneNumberInputHandle } from '@/components/ui/phone-number-input'
+import { SuggestedInput } from '@/components/ui/suggested-input'
+import SearchableSelect from '@/features/control-lists/components/SearchableSelect'
+import { createControlValue, listProfileChoices } from '@/features/control-lists/services/controlListsClient'
+import type { ControlListKind } from '@/features/control-lists/types'
 import type { EmploymentPosition } from '@/features/users/types'
 
 export type ProfileDetails = {
@@ -50,7 +55,6 @@ type Props = {
 
 type FormState = {
   fullName: string
-  phone: string
   department: string
   branch: string
   managerId: string
@@ -61,13 +65,12 @@ type FormState = {
   username: string
 }
 type EditableField = keyof FormState
-type FormErrors = Partial<Record<EditableField, string>>
+type FormErrors = Partial<Record<EditableField | 'phone', string>>
 
 const POSITIONS: EmploymentPosition[] = [
   'Executive', 'Senior Manager', 'Manager', 'Team Lead', 'Supervisor',
   'Senior Employee', 'Employee', 'Intern', 'Contractor', 'Other',
 ]
-const PHONE_PATTERN = /^[+\d][\d\s().-]{5,24}$/
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]+$/
 const ROLE_LABELS: Record<string, string> = {
   superadmin: 'Super Admin', super_admin: 'Super Admin', consultant: 'Consultant',
@@ -78,7 +81,7 @@ const selectClassName = 'h-11 w-full rounded-[10px] border border-[#DCE4EE] bg-w
 
 function toForm(profile: ProfileDetails | null): FormState {
   return {
-    fullName: profile?.full_name ?? '', phone: profile?.phone ?? '',
+    fullName: profile?.full_name ?? '',
     department: profile?.department ?? '', branch: profile?.branch ?? '',
     managerId: profile?.manager_id ?? '', locationSite: profile?.location_site ?? '',
     jobTitle: profile?.job_title ?? '', position: profile?.position ?? '',
@@ -92,7 +95,6 @@ function validate(values: FormState, profile: ProfileDetails | null): FormErrors
   const fullName = values.fullName.trim().replace(/\s+/g, ' ')
   if (fullName.length < 2) errors.fullName = 'Enter your full name.'
   else if (fullName.length > 120) errors.fullName = 'Use 120 characters or fewer.'
-  if (values.phone.trim() && !PHONE_PATTERN.test(values.phone.trim())) errors.phone = 'Enter a valid phone number.'
   if (required) {
     if (!values.department.trim()) errors.department = 'Department is required.'
     if (!values.branch.trim()) errors.branch = 'Branch is required.'
@@ -111,8 +113,8 @@ function validate(values: FormState, profile: ProfileDetails | null): FormErrors
   return errors
 }
 
-function FieldError({ message }: { message?: string }) {
-  return message ? <p className="mt-1 text-xs font-medium text-[#D94A3A]">{message}</p> : null
+function FieldError({ id, message }: { id?: string; message?: string }) {
+  return message ? <p id={id} className="mt-1 text-xs font-medium text-[#D94A3A]">{message}</p> : null
 }
 
 function FieldLabel({ htmlFor, children, required = false }: { htmlFor: string; children: string; required?: boolean }) {
@@ -130,9 +132,32 @@ export default function ProfileDetailsTab({ profile, organisationName, managerOp
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  const [choices, setChoices] = useState<Awaited<ReturnType<typeof listProfileChoices>> | null>(null)
+  const [choicesError, setChoicesError] = useState(false)
+  const [choicesAttempt, setChoicesAttempt] = useState(0)
+  const phoneField = useRef<PhoneNumberInputHandle>(null)
   const required = profile?.role === 'client' || profile?.role === 'employee'
+  const canManageChoices = profile?.role === 'superadmin'
 
   useEffect(() => { setForm(toForm(profile)); setErrors({}) }, [profile])
+
+  useEffect(() => {
+    if (!profile?.id) return
+    const controller = new AbortController()
+    setChoices(null)
+    setChoicesError(false)
+    void listProfileChoices(controller.signal).then((result) => {
+      if (!controller.signal.aborted) setChoices(result)
+    }).catch(() => {
+      if (!controller.signal.aborted) setChoicesError(true)
+    })
+    return () => controller.abort()
+  }, [profile?.id, profile?.org_id, choicesAttempt])
+
+  async function addChoice(kind: ControlListKind, value: string) {
+    await createControlValue(kind, value)
+    setChoicesAttempt((attempt) => attempt + 1)
+  }
 
   function setField<Key extends EditableField>(key: Key, value: FormState[Key]) {
     setForm((current) => ({ ...current, [key]: value }))
@@ -143,12 +168,14 @@ export default function ProfileDetailsTab({ profile, organisationName, managerOp
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const nextErrors = validate(form, profile)
+    const phone = phoneField.current?.read() ?? { value: profile?.phone ?? '', error: null }
+    if (phone.error) nextErrors.phone = phone.error
     if (Object.keys(nextErrors).length) { setErrors(nextErrors); return }
     setSaving(true); setSaved(false); setSubmitError('')
     const nullable = (value: string) => value.trim() || null
     try {
       await onSave({
-        full_name: form.fullName.trim().replace(/\s+/g, ' '), phone: nullable(form.phone),
+        full_name: form.fullName.trim().replace(/\s+/g, ' '), phone: nullable(phone.value),
         department: nullable(form.department), branch: nullable(form.branch),
         manager_id: form.managerId || null, location_site: nullable(form.locationSite),
         job_title: nullable(form.jobTitle), position: form.position || null,
@@ -167,17 +194,88 @@ export default function ProfileDetailsTab({ profile, organisationName, managerOp
         <p className="mt-1 text-sm text-[#8A9BB0]">Fields marked with <span className="font-bold text-[#D94A3A]">*</span> are required{required ? ' for employee accounts.' : '.'}</p>
       </div>
 
+      {choicesError && (
+        <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-[#526A88]">
+          Profile choices could not be loaded.
+          <Button type="button" size="sm" variant="outline" onClick={() => setChoicesAttempt((attempt) => attempt + 1)}>Retry</Button>
+        </div>
+      )}
+
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="sm:col-span-2"><FieldLabel htmlFor="profile-full-name" required>Full name</FieldLabel><Input id="profile-full-name" value={form.fullName} onChange={(e) => setField('fullName', e.target.value)} aria-invalid={Boolean(errors.fullName)} className={inputClassName} autoComplete="name" /><FieldError message={errors.fullName} /></div>
         <div><FieldLabel htmlFor="profile-email" required>Email</FieldLabel><Input id="profile-email" type="email" value={profile?.email ?? ''} readOnly className={inputClassName} /></div>
-        <div><FieldLabel htmlFor="profile-phone">Phone</FieldLabel><Input id="profile-phone" type="tel" value={form.phone} onChange={(e) => setField('phone', e.target.value)} aria-invalid={Boolean(errors.phone)} className={inputClassName} placeholder="+27 00 000 0000" autoComplete="tel" /><FieldError message={errors.phone} /></div>
+        <div>
+          <FieldLabel htmlFor="profile-phone">Phone</FieldLabel>
+          <PhoneNumberInput
+            ref={phoneField}
+            id="profile-phone"
+            initialValue={profile?.phone ?? ''}
+            className={inputClassName}
+            invalid={Boolean(errors.phone)}
+            disabled={saving}
+            onEdit={() => {
+              setErrors((current) => current.phone ? { ...current, phone: undefined } : current)
+              setSaved(false)
+              setSubmitError('')
+            }}
+          />
+          <FieldError id="profile-phone-error" message={errors.phone} />
+        </div>
         <div><FieldLabel htmlFor="profile-role">Platform role</FieldLabel><Input id="profile-role" value={profile?.role ? ROLE_LABELS[profile.role] || profile.role : 'Not assigned'} readOnly className={inputClassName} /></div>
         <div><FieldLabel htmlFor="profile-organisation" required={required}>Organisation</FieldLabel><Input id="profile-organisation" value={organisationName || 'Not assigned'} readOnly className={inputClassName} /></div>
-        <div><FieldLabel htmlFor="profile-department" required={required}>Department</FieldLabel><Input id="profile-department" value={form.department} onChange={(e) => setField('department', e.target.value)} aria-invalid={Boolean(errors.department)} className={inputClassName} placeholder="e.g. Finance" /><FieldError message={errors.department} /></div>
-        <div><FieldLabel htmlFor="profile-branch" required={required}>Branch</FieldLabel><Input id="profile-branch" value={form.branch} onChange={(e) => setField('branch', e.target.value)} aria-invalid={Boolean(errors.branch)} className={inputClassName} placeholder="e.g. Head Office" /><FieldError message={errors.branch} /></div>
-        <div><FieldLabel htmlFor="profile-manager">Manager</FieldLabel><select id="profile-manager" value={form.managerId} onChange={(e) => setField('managerId', e.target.value)} aria-invalid={Boolean(errors.managerId)} className={selectClassName}><option value="">No manager</option>{managerOptions.map((manager) => <option key={manager.id} value={manager.id}>{manager.label}</option>)}</select><FieldError message={errors.managerId} /></div>
-        <div><FieldLabel htmlFor="profile-location" required={required}>Location/site</FieldLabel><Input id="profile-location" value={form.locationSite} onChange={(e) => setField('locationSite', e.target.value)} aria-invalid={Boolean(errors.locationSite)} className={inputClassName} placeholder="e.g. Johannesburg" /><FieldError message={errors.locationSite} /></div>
-        <div><FieldLabel htmlFor="profile-job-title" required={required}>Job title</FieldLabel><Input id="profile-job-title" value={form.jobTitle} onChange={(e) => setField('jobTitle', e.target.value)} aria-invalid={Boolean(errors.jobTitle)} className={inputClassName} placeholder="e.g. Financial Analyst" /><FieldError message={errors.jobTitle} /></div>
+        <div>
+          <FieldLabel htmlFor="profile-department" required={required}>Department</FieldLabel>
+          <SearchableSelect
+            id="profile-department"
+            value={form.department}
+            options={(choices?.values ?? []).filter((item) => item.kind === 'department').map((item) => ({ value: item.value }))}
+            placeholder="Search departments"
+            onValueChange={(value) => setField('department', value)}
+            invalid={Boolean(errors.department)}
+            required={required}
+            createLabel="department"
+            onCreate={canManageChoices ? (value) => addChoice('department', value) : undefined}
+          />
+          <FieldError message={errors.department} />
+        </div>
+        <div>
+          <FieldLabel htmlFor="profile-branch" required={required}>Branch</FieldLabel>
+          <SuggestedInput id="profile-branch" options={choices?.branches ?? []} value={form.branch} onChange={(e) => setField('branch', e.target.value)} aria-invalid={Boolean(errors.branch)} className={inputClassName} placeholder="Select or enter a branch" />
+          <FieldError message={errors.branch} />
+        </div>
+        <div>
+          <FieldLabel htmlFor="profile-manager">Manager</FieldLabel>
+          <SearchableSelect
+            id="profile-manager"
+            value={form.managerId}
+            options={[{ value: '', label: 'No manager' }, ...managerOptions.map((manager) => ({ value: manager.id, label: manager.label }))]}
+            missingValueLabel="Previously assigned manager"
+            placeholder="Search managers"
+            onValueChange={(value) => setField('managerId', value)}
+            invalid={Boolean(errors.managerId)}
+          />
+          <FieldError message={errors.managerId} />
+        </div>
+        <div>
+          <FieldLabel htmlFor="profile-location" required={required}>Location/site</FieldLabel>
+          <SuggestedInput id="profile-location" options={choices?.sites ?? []} value={form.locationSite} onChange={(e) => setField('locationSite', e.target.value)} aria-invalid={Boolean(errors.locationSite)} className={inputClassName} placeholder="Select or enter a location" />
+          <FieldError message={errors.locationSite} />
+        </div>
+        <div>
+          <FieldLabel htmlFor="profile-job-title" required={required}>Job title</FieldLabel>
+          <SearchableSelect
+            id="profile-job-title"
+            value={form.jobTitle}
+            options={(choices?.values ?? []).filter((item) => item.kind === 'job_title').map((item) => ({ value: item.value }))}
+            placeholder="Search job titles"
+            onValueChange={(value) => setField('jobTitle', value)}
+            invalid={Boolean(errors.jobTitle)}
+            required={required}
+            createLabel="job title"
+            onCreate={canManageChoices ? (value) => addChoice('job_title', value) : undefined}
+          />
+          <FieldError message={errors.jobTitle} />
+        </div>
         <div><FieldLabel htmlFor="profile-position" required={required}>Employment level</FieldLabel><select id="profile-position" value={form.position} onChange={(e) => setField('position', e.target.value as FormState['position'])} aria-invalid={Boolean(errors.position)} className={selectClassName}><option value="">Select level</option>{POSITIONS.map((position) => <option key={position} value={position}>{position}</option>)}</select><FieldError message={errors.position} /></div>
         <div><FieldLabel htmlFor="profile-hire-date" required={required}>Start date</FieldLabel><Input id="profile-hire-date" type="date" value={form.hireDate} onChange={(e) => setField('hireDate', e.target.value)} aria-invalid={Boolean(errors.hireDate)} className={inputClassName} /><FieldError message={errors.hireDate} /></div>
         <div><FieldLabel htmlFor="profile-username">Username</FieldLabel><Input id="profile-username" value={form.username} onChange={(e) => setField('username', e.target.value)} aria-invalid={Boolean(errors.username)} className={inputClassName} placeholder="e.g. jane.smith" autoComplete="username" /><FieldError message={errors.username} /></div>
