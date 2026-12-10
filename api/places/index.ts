@@ -176,8 +176,6 @@ function geoapifySuggestions(results: GeoapifyResult[]): AddressSuggestion[] {
       label,
       mainText: place.address_line1?.trim() || label,
       secondaryText: place.address_line2?.trim() || '',
-      latitude: lat,
-      longitude: lon,
       address: {
         registeredAddress: label,
         city: place.city?.trim() || '',
@@ -219,7 +217,13 @@ async function autocomplete(
     upstream = await googleJson(auth, 'https://places.googleapis.com/v1/places:autocomplete', signal, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ input, sessionToken }),
+      body: JSON.stringify({
+        input,
+        sessionToken,
+        ...(body.action === 'profile-location-autocomplete' && {
+          includedPrimaryTypes: ['street_address', 'premise', 'subpremise'],
+        }),
+      }),
     }) as GoogleAutocompleteResponse
   } catch (error) {
     if (signal.aborted) return unavailableResponse(error)

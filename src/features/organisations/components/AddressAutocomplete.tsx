@@ -20,28 +20,31 @@ type AddressAutocompleteProps = {
   value: string
   disabled?: boolean
   invalid?: boolean
+  required?: boolean
   className: string
   onValueChange: (value: string) => void
-  onAddressSelected: (address: AddressFieldValues) => void
-}
+} & (
+  | { mode?: 'organisation'; onAddressSelected: (address: AddressFieldValues) => void }
+  | { mode: 'site'; options: string[] }
+)
 
-export default function AddressAutocomplete({
-  id,
-  value,
-  disabled = false,
-  invalid = false,
-  className,
-  onValueChange,
-  onAddressSelected,
-}: AddressAutocompleteProps) {
+export default function AddressAutocomplete(props: AddressAutocompleteProps) {
+  const { id, value, disabled = false, invalid = false, required, className, onValueChange } = props
+  const siteSearch = props.mode === 'site'
   const sessionTokenRef = useRef(newPlacesSessionToken())
   const selectionRef = useRef<AbortController | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([])
   const [typedQuery, setTypedQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [selecting, setSelecting] = useState(false)
   const [message, setMessage] = useState('')
+  const [selection, setSelection] = useState<{ value: string; provider: AddressSuggestion['provider'] }>()
+  const savedSites = props.mode === 'site' ? props.options
+    .filter((site) => site.toLowerCase().includes(typedQuery.toLowerCase()))
+    .slice(0, 5) : []
+  const showResults = open && !disabled && !selecting && (savedSites.length > 0 || suggestions.length > 0)
 
   useEffect(() => () => selectionRef.current?.abort(), [disabled, value])
 
@@ -49,7 +52,6 @@ export default function AddressAutocomplete({
     const query = value.trim()
     if (disabled || query.length < 3 || query !== typedQuery) {
       setSuggestions([])
-      setOpen(false)
       setLoading(false)
       return
     }
@@ -63,14 +65,13 @@ export default function AddressAutocomplete({
           query,
           sessionTokenRef.current,
           controller.signal,
+          siteSearch ? 'profile-location-autocomplete' : 'autocomplete',
         )
         if (controller.signal.aborted) return
         setSuggestions(results)
-        setOpen(results.length > 0)
       } catch (error) {
         if (controller.signal.aborted) return
         setSuggestions([])
-        setOpen(false)
         setMessage(
           error instanceof Error
             ? error.message
@@ -85,9 +86,24 @@ export default function AddressAutocomplete({
       window.clearTimeout(timeout)
       controller.abort()
     }
-  }, [disabled, typedQuery, value])
+  }, [disabled, siteSearch, typedQuery, value])
+
+  function selectSite(site: string, provider?: AddressSuggestion['provider']) {
+    inputRef.current?.focus()
+    setTypedQuery('')
+    setOpen(false)
+    setSuggestions([])
+    setMessage('')
+    setSelection(provider ? { value: site, provider } : undefined)
+    sessionTokenRef.current = newPlacesSessionToken()
+    onValueChange(site)
+  }
 
   async function selectSuggestion(suggestion: AddressSuggestion) {
+    if (props.mode === 'site') {
+      selectSite(suggestion.label, suggestion.provider)
+      return
+    }
     selectionRef.current?.abort()
     const controller = new AbortController()
     selectionRef.current = controller
@@ -104,7 +120,7 @@ export default function AddressAutocomplete({
       }
       if (controller.signal.aborted) return
       setTypedQuery('')
-      onAddressSelected(address)
+      props.onAddressSelected(address)
       setSuggestions([])
       sessionTokenRef.current = newPlacesSessionToken()
     } catch (error) {
@@ -137,32 +153,59 @@ export default function AddressAutocomplete({
   }
 
   return (
-    <div className="relative" onBlur={(event) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
-    }}>
+    <div
+      className="relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !showResults) return
+        event.preventDefault()
+        event.stopPropagation()
+        inputRef.current?.focus()
+        setOpen(false)
+      }}
+    >
       <Input
+        ref={inputRef}
         id={id}
         value={value}
         onChange={(event) => {
           setTypedQuery(event.target.value.trim())
-          setOpen(false)
+          setOpen(true)
           setSuggestions([])
+          setSelection(undefined)
+          setMessage('')
           onValueChange(event.target.value)
         }}
-        onFocus={() => setOpen(suggestions.length > 0)}
+        onFocus={() => setOpen(true)}
         aria-invalid={invalid}
         aria-autocomplete="list"
-        aria-controls={`${id}-suggestions`}
-        aria-expanded={open}
+        aria-controls={showResults ? `${id}-suggestions` : undefined}
+        aria-expanded={showResults}
         role="combobox"
         className={className}
-        placeholder="Start typing an address"
+        placeholder={siteSearch ? 'Enter a site or search for an address' : 'Start typing an address'}
+        required={required}
         disabled={disabled || selecting}
       />
 
-      {open && suggestions.length > 0 && (
+      {showResults && (
         <div className="absolute z-50 mt-1 w-full rounded-xl border border-[#DCE4EE] bg-white p-1 shadow-lg">
           <div id={`${id}-suggestions`} role="listbox" className="max-h-56 overflow-y-auto">
+            {savedSites.map((site) => (
+              <button
+                key={site}
+                type="button"
+                role="option"
+                aria-selected={value === site}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => selectSite(site)}
+                className="block w-full rounded-lg px-3 py-2 text-left text-sm text-[#0D1F3C] hover:bg-[#F2F8FA] focus:bg-[#F2F8FA] focus:outline-none"
+              >
+                {site}
+              </button>
+            ))}
             {suggestions.map((suggestion) => (
               <button
                 key={suggestion.placeId}
@@ -184,14 +227,17 @@ export default function AddressAutocomplete({
               </button>
             ))}
           </div>
-          <AddressSearchAttribution provider={suggestions[0].provider} />
+          {suggestions[0] && <AddressSearchAttribution provider={suggestions[0].provider} />}
         </div>
       )}
 
-      <p className="mt-1 text-xs text-[#6E8199]">
+      {siteSearch && selection?.value === value && <AddressSearchAttribution provider={selection.provider} />}
+      <p role="status" className="mt-1 text-xs text-[#6E8199]">
         {loading || selecting
           ? 'Loading address results…'
-          : 'Search and select an address to fill the fields below, or enter it manually.'}
+          : siteSearch
+            ? ''
+            : 'Search and select an address to fill the fields below, or enter it manually.'}
       </p>
       {message && (
         <p className="mt-1 text-xs font-medium text-[#B45309]">

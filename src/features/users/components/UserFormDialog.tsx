@@ -29,7 +29,7 @@ import {
   type UserFormErrors,
   type UserFormField,
 } from '../validation'
-import LocationSiteField from './LocationSiteField'
+import AddressAutocomplete from '@/features/organisations/components/AddressAutocomplete'
 import OrganisationBranchField from './OrganisationBranchField'
 
 type UserFormDialogProps = {
@@ -453,7 +453,8 @@ export default function UserFormDialog({
               >
                 Location/site
               </FieldLabel>
-              <LocationSiteField
+              <AddressAutocomplete
+                mode="site"
                 key={`${open}-${user?.id ?? 'new'}`}
                 id="user-location"
                 options={places.sites}

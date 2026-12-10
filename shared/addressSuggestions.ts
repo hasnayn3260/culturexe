@@ -18,7 +18,5 @@ export type AddressSuggestion = PlaceLabel & (
   | {
       provider: 'geoapify'
       address: AddressFieldValues
-      latitude: number
-      longitude: number
     }
 )

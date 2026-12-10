@@ -9,7 +9,7 @@ import { PhoneNumberInput, type PhoneNumberInputHandle } from '@/components/ui/p
 import SearchableSelect from '@/features/control-lists/components/SearchableSelect'
 import { createControlValue, listProfileChoices } from '@/features/control-lists/services/controlListsClient'
 import type { ControlListKind } from '@/features/control-lists/types'
-import LocationSiteField from '@/features/users/components/LocationSiteField'
+import AddressAutocomplete from '@/features/organisations/components/AddressAutocomplete'
 import OrganisationBranchField from '@/features/users/components/OrganisationBranchField'
 import type { EmploymentPosition } from '@/features/users/types'
 import supabase from '@/lib/supabaseClient'
@@ -291,7 +291,8 @@ export default function ProfileDetailsTab({ profile, organisationName, onSave, o
         </div>
         <div>
           <FieldLabel htmlFor="profile-location" required={required}>Location/site</FieldLabel>
-          <LocationSiteField
+          <AddressAutocomplete
+            mode="site"
             id="profile-location"
             value={form.locationSite}
             options={choices?.sites ?? []}
