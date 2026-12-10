@@ -1,84 +1,63 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import supabase from '../lib/supabaseClient'
-import { apiClientError, reportClientError } from '../lib/errors/normaliseClientError'
+import { apiClientError } from '../lib/errors/normaliseClientError'
+import { useScopedRequest } from './useScopedRequest'
+
+const EMPTY_SURVEY = {
+  survey: null,
+  surveys: [],
+  questions: [],
+  respondents: [],
+  responses: [],
+}
+
+async function readSurvey({ orgId, surveyId }, signal) {
+  let query = supabase
+    .from('survey')
+    .select('*')
+    .eq('analytics_excluded', false)
+    .order('created_at', { ascending: false })
+  if (orgId !== 'all') query = query.eq('org_id', orgId)
+  if (surveyId && surveyId !== 'all') query = query.eq('id', surveyId)
+
+  const { data: surveys, error } = await query.abortSignal(signal)
+  if (error) return { error }
+  if (!surveys?.length) return { data: EMPTY_SURVEY }
+
+  const base = { ...EMPTY_SURVEY, survey: surveys[0], surveys }
+  const surveyIds = surveys.map((survey) => survey.id)
+  const scopeQuery = (query) => surveyIds.length === 1
+    ? query.eq('survey_id', surveyIds[0])
+    : query.in('survey_id', surveyIds)
+
+  const [questions, respondents, responses] = await Promise.all([
+    scopeQuery(supabase.from('survey_questions').select('*')).order('order_num').abortSignal(signal),
+    scopeQuery(supabase.from('survey_respondents').select('*')).order('invited_at', { ascending: false }).abortSignal(signal),
+    scopeQuery(supabase.from('survey_responses').select('*')).abortSignal(signal),
+  ])
+
+  const relatedError = questions.error || respondents.error || responses.error
+  if (relatedError) return { data: base, error: relatedError }
+  return {
+    data: {
+      ...base,
+      questions: questions.data || [],
+      respondents: respondents.data || [],
+      responses: responses.data || [],
+    },
+  }
+}
 
 export function useSurvey(orgId, surveyId = 'all') {
-  const [survey, setSurvey]           = useState(null)
-  const [surveys, setSurveys]         = useState([])
-  const [questions, setQuestions]     = useState([])
-  const [respondents, setRespondents] = useState([])
-  const [responses, setResponses]     = useState([])
-  const [loading, setLoading]         = useState(true)
-  const [error, setError]             = useState(null)
-  const refreshTimerRef               = useRef(null)
-
-  const refetch = useCallback(async ({ silent = false } = {}) => {
-    if (!orgId) {
-      setSurvey(null)
-      setSurveys([])
-      setQuestions([])
-      setRespondents([])
-      setResponses([])
-      setError(null)
-      setLoading(false)
-      return
-    }
-
-    if (!silent) setLoading(true)
-    setError(null)
-    try {
-      let surveyQuery = supabase
-        .from('survey')
-        .select('*')
-        .eq('analytics_excluded', false)
-        .order('created_at', { ascending: false })
-
-      if (orgId !== 'all') surveyQuery = surveyQuery.eq('org_id', orgId)
-      if (surveyId && surveyId !== 'all') surveyQuery = surveyQuery.eq('id', surveyId)
-
-      const { data: surveyRows, error: svErr } = await surveyQuery
-      if (svErr) throw svErr
-
-      const scopedSurveys = surveyRows || []
-
-      if (!scopedSurveys.length) {
-        setSurvey(null)
-        setSurveys([])
-        setQuestions([])
-        setRespondents([])
-        setResponses([])
-        return
-      }
-
-      setSurvey(scopedSurveys[0])
-      setSurveys(scopedSurveys)
-      const surveyIds = scopedSurveys.map(item => item.id)
-
-      const scopeQuery = (query) => surveyIds.length === 1
-        ? query.eq('survey_id', surveyIds[0])
-        : query.in('survey_id', surveyIds)
-
-      const [qRes, rRes, respRes] = await Promise.all([
-        scopeQuery(supabase.from('survey_questions').select('*')).order('order_num'),
-        scopeQuery(supabase.from('survey_respondents').select('*')).order('invited_at', { ascending: false }),
-        scopeQuery(supabase.from('survey_responses').select('*')),
-      ])
-
-      if (qRes.error) throw qRes.error
-      if (rRes.error) throw rRes.error
-      if (respRes.error) throw respRes.error
-
-      setQuestions(qRes.data || [])
-      setRespondents(rRes.data || [])
-      setResponses(respRes.data || [])
-    } catch (e) {
-      setError(reportClientError(e, 'Survey data could not be loaded.'))
-    } finally {
-      setLoading(false)
-    }
-  }, [orgId, surveyId])
-
-  useEffect(() => { refetch() }, [refetch])
+  const scope = useMemo(() => ({ orgId, surveyId }), [orgId, surveyId])
+  const { data, loading, error, refetch } = useScopedRequest(readSurvey, {
+    scope,
+    enabled: Boolean(orgId),
+    emptyData: EMPTY_SURVEY,
+    errorMessage: 'Survey data could not be loaded.',
+  })
+  const { survey, surveys, questions, respondents, responses } = data
+  const refreshTimerRef = useRef(null)
 
   useEffect(() => {
     if (!surveys.length) return undefined

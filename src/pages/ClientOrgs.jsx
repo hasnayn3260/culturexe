@@ -21,7 +21,7 @@ function Spinner() {
 const emptyForm = { name: '', industry: '', contact_name: '', contact_email: '', employee_count: '' }
 
 export default function ClientOrgs() {
-  const { organisations, loading, error, createOrganisation, refetch } = useOrganisations()
+  const { organisations, loading, error, createOrganisation } = useOrganisations()
 
   const [showModal, setShowModal]   = useState(false)
   const [form, setForm]             = useState(emptyForm)

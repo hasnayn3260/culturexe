@@ -40,7 +40,7 @@ const FILTER_LABELS = {
 const emptyForm = { name: '', org_id: '', type: 'full_survey', launch_date: '', close_date: '' }
 
 export default function Assessments() {
-  const { assessments, loading, error, createAssessment, refetch } = useAssessments()
+  const { assessments, loading, error, createAssessment } = useAssessments()
   const { organisations, loading: orgsLoading }                    = useOrganisations()
 
   const [showModal, setShowModal] = useState(false)

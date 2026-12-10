@@ -82,7 +82,7 @@ export default function EmployeePreview() {
                 onClick={() => setActiveDimIndex(idx)}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 10,
-                  width: '100%', textAlign: 'left', background: 'none', border: 'none',
+                  width: '100%', textAlign: 'left', border: 'none',
                   padding: '10px 12px', borderRadius: 9, cursor: 'pointer',
                   background: activeDimIndex === idx ? 'var(--teal-light)' : 'transparent',
                   borderLeft: activeDimIndex === idx ? '3px solid var(--teal)' : '3px solid transparent',

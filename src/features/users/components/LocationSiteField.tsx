@@ -127,7 +127,7 @@ export default function LocationSiteField({ id, value, options, className, onVal
             </a>
           ))}
           {!!current?.suggestions?.length && (
-            <p translate="no" className="whitespace-nowrap text-xs text-[#5E5E5E] [font-family:Roboto,sans-serif]">Google Maps</p>
+            <p translate="no" className="whitespace-nowrap text-xs text-[#5E5E5E] font-[Roboto,sans-serif]">Google Maps</p>
           )}
         </div>
       )}

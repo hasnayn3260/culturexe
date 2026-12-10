@@ -288,7 +288,7 @@ export default function ConsultantSidebar({
             className={`flex items-center ${
               isCollapsed
                 ? 'h-16 justify-center px-0'
-                : 'h-[108px] gap-3 px-5'
+                : 'h-27 gap-3 px-5'
             }`}
           >
             <div className="shrink-0">{logo}</div>
@@ -333,9 +333,9 @@ export default function ConsultantSidebar({
                       }))
                     }}
                     aria-expanded={groupOpen}
-                    className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[12.5px] font-semibold text-white/80 transition-colors hover:bg-white/[0.05] hover:text-white"
+                    className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2 text-left text-[12.5px] font-semibold text-white/80 transition-colors hover:bg-white/5 hover:text-white"
                   >
-                    <GroupIcon className="size-[17px] shrink-0 text-white/75" />
+                    <GroupIcon className="size-4.25 shrink-0 text-white/75" />
                     <span className="min-w-0 flex-1 truncate">{group.label}</span>
                     <ChevronUp
                       className={`size-4 shrink-0 text-white/60 transition-transform ${
@@ -352,7 +352,7 @@ export default function ConsultantSidebar({
                     className={
                       isCollapsed
                         ? 'm-0 border-0 p-0'
-                        : 'mt-1 ml-[17px] border-l border-white/45 pl-3'
+                        : 'mt-1 ml-4.25 border-l border-white/45 pl-3'
                     }
                   >
                     <SidebarMenu className="w-full! gap-1.5">
@@ -425,7 +425,7 @@ export default function ConsultantSidebar({
                       } rounded-[10px] text-white hover:bg-white/[0.07] hover:text-white data-open:bg-white/[0.07] data-open:text-white`}
                     >
                       <Avatar size="lg" className="ring-0 after:border-white/10">
-                        <AvatarFallback className="bg-gradient-to-br from-[#1BBFB0] to-[#3A8FC4] text-xs font-extrabold text-white">
+                        <AvatarFallback className="bg-linear-to-br from-[#1BBFB0] to-[#3A8FC4] text-xs font-extrabold text-white">
                           {getInitials(fullName)}
                         </AvatarFallback>
                       </Avatar>
@@ -456,7 +456,7 @@ export default function ConsultantSidebar({
                     <DropdownMenuLabel className="px-2 py-2 font-normal">
                       <div className="flex items-center gap-2.5">
                         <Avatar size="lg" className="after:border-[#E2E8F0]">
-                          <AvatarFallback className="bg-gradient-to-br from-[#1BBFB0] to-[#3A8FC4] text-xs font-extrabold text-white">
+                          <AvatarFallback className="bg-linear-to-br from-[#1BBFB0] to-[#3A8FC4] text-xs font-extrabold text-white">
                             {getInitials(fullName)}
                           </AvatarFallback>
                         </Avatar>

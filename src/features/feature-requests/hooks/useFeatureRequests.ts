@@ -12,7 +12,7 @@ export function useFeatureRequests() {
   const [requests, setRequests] = useState<FeatureRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<unknown>(null)
+  const [error, setError] = useState<string | null>(null)
 
   const refetch = useCallback(async () => {
     setLoading(true)

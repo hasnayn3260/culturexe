@@ -315,7 +315,7 @@ export default function SurveyLifecyclePanel({
               </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div>
-                  <div className="text-[10px] font-bold tracking-[0.1em] text-[#8A9BB0] uppercase">
+                  <div className="text-[10px] font-bold tracking-widest text-[#8A9BB0] uppercase">
                     Opens
                   </div>
                   <div className="mt-1 text-sm font-semibold text-[#0D1F3C]">
@@ -323,7 +323,7 @@ export default function SurveyLifecyclePanel({
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold tracking-[0.1em] text-[#8A9BB0] uppercase">
+                  <div className="text-[10px] font-bold tracking-widest text-[#8A9BB0] uppercase">
                     Closes
                   </div>
                   <div className="mt-1 text-sm font-semibold text-[#0D1F3C]">

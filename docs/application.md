@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **227 frontend source files**, **33 server TypeScript files**, **57 database migrations**, and **35 SQL validators**.
+The repository currently contains **228 frontend source files**, **33 server TypeScript files**, **57 database migrations**, and **35 SQL validators**.
 
 ## Technology Stack
 
@@ -552,7 +552,7 @@ The repository contains **49 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 227 |
+| Frontend source files | 228 |
 | Feature modules | 17 |
 | Server TypeScript files | 33 |
 | Supabase migrations | 57 |

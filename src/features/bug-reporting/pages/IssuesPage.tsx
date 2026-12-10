@@ -251,7 +251,7 @@ export default function IssuesPage() {
       </div>
 
       <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap">
-        {stats.map(([label, value, Icon]) => <Card key={label} className="w-full border-[#DCE5EF] shadow-none sm:w-auto sm:min-w-40"><CardContent className="flex items-center gap-2.5 p-3.5"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#EAF8F6] text-[#0A8A7E]"><Icon className="size-[18px]" /></span><div className="min-w-0"><div className="text-lg leading-none font-extrabold text-[#0D1F3C]">{value}</div><div className="mt-1 whitespace-nowrap text-xs font-semibold text-[#7A8DA5]">{label}</div></div></CardContent></Card>)}
+        {stats.map(([label, value, Icon]) => <Card key={label} className="w-full border-[#DCE5EF] shadow-none sm:w-auto sm:min-w-40"><CardContent className="flex items-center gap-2.5 p-3.5"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#EAF8F6] text-[#0A8A7E]"><Icon className="size-4.5" /></span><div className="min-w-0"><div className="text-lg leading-none font-extrabold text-[#0D1F3C]">{value}</div><div className="mt-1 whitespace-nowrap text-xs font-semibold text-[#7A8DA5]">{label}</div></div></CardContent></Card>)}
       </div>
 
       <Card className="w-full min-w-0 overflow-hidden border-[#DCE5EF] shadow-none"><CardContent className="w-full min-w-0 p-0">
@@ -264,7 +264,7 @@ export default function IssuesPage() {
         {!error && loading && <div className="p-10 text-center text-sm text-[#7A8DA5]">Loading issue reports…</div>}
         {!error && !loading && filtered.length === 0 && <div className="p-10 text-center"><Bug className="mx-auto mb-3 size-8 text-[#9BADBF]" /><div className="font-bold text-[#0D1F3C]">No matching issues</div><div className="mt-1 text-sm text-[#7A8DA5]">New reports will appear here.</div></div>}
         {!error && !loading && filtered.length > 0 && (
-          <div className="max-h-[32.5rem] w-full min-w-0 overflow-auto overscroll-contain">
+          <div className="max-h-130 w-full min-w-0 overflow-auto overscroll-contain">
             <table className="w-full table-fixed text-left text-sm">
               <colgroup>
                 <col className="w-[19%]" />
@@ -298,12 +298,12 @@ export default function IssuesPage() {
                       <div className="mt-1 truncate text-[#536A84]" title={report.summary}>{report.summary}</div>
                       {isAutomatic(report) && report.occurrence_count > 1 && <div className="mt-1 text-xs font-semibold text-[#8295AC]">{report.occurrence_count} occurrences</div>}
                     </td>
-                    <td className="min-w-0 break-words px-4 py-4 align-middle text-[#536A84]">{report.organisations?.name || 'Not linked'}</td>
+                    <td className="min-w-0 wrap-break-word px-4 py-4 align-middle text-[#536A84]">{report.organisations?.name || 'Not linked'}</td>
                     <td className="min-w-0 px-4 py-4 align-middle">
                       <div className="truncate font-semibold text-[#0D1F3C]" title={report.reporter_name}>{report.reporter_name}</div>
                       <div className="truncate text-xs text-[#8295AC]" title={report.reporter_email}>{report.reporter_email}</div>
                     </td>
-                    <td className="min-w-0 break-words px-4 py-4 align-middle capitalize text-[#536A84]">
+                    <td className="min-w-0 wrap-break-word px-4 py-4 align-middle capitalize text-[#536A84]">
                       <div>{isAutomatic(report) ? report.source.replace('automatic-', 'Automated ') : report.category}</div>
                       <div className="text-xs capitalize text-[#8295AC]">{report.severity}</div>
                     </td>

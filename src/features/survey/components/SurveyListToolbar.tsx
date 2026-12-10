@@ -82,7 +82,7 @@ export default function SurveyListToolbar({
   return (
     <div className="rounded-2xl border border-[#DFE6EE] bg-white p-4 shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="relative w-full xl:max-w-[430px]">
+        <div className="relative w-full xl:max-w-107.5">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8A9BB0]" />
           <Input
             type="search"
@@ -129,7 +129,7 @@ export default function SurveyListToolbar({
           value={filters.organisationId}
           onChange={(event) => update('organisationId', event.target.value)}
           aria-label="Filter surveys by organisation"
-          className={`${selectClassName} w-[200px]`}
+          className={`${selectClassName} w-50`}
         >
           <option value="all">All organisations</option>
           {organisations.map((organisation) => (
@@ -147,7 +147,7 @@ export default function SurveyListToolbar({
               event.target.value as SurveyListFilters['status'],
             )}
           aria-label="Filter surveys by lifecycle status"
-          className={`${selectClassName} w-[145px]`}
+          className={`${selectClassName} w-36.25`}
         >
           <option value="all">All statuses</option>
           <option value="draft">Draft</option>
@@ -166,7 +166,7 @@ export default function SurveyListToolbar({
                 : Number(event.target.value),
             )}
           aria-label="Filter surveys by run year"
-          className={`${selectClassName} w-[130px]`}
+          className={`${selectClassName} w-32.5`}
         >
           <option value="all">All years</option>
           {runYears.map((year) => (
@@ -174,7 +174,7 @@ export default function SurveyListToolbar({
           ))}
         </select>
 
-        <label className="min-w-[145px] flex-1 sm:max-w-[180px]">
+        <label className="min-w-36.25 flex-1 sm:max-w-45">
           <span className="mb-1 flex items-center gap-1 text-[10px] font-bold tracking-[0.08em] text-[#8A9BB0] uppercase">
             <CalendarDays className="size-3" />
             Run from
@@ -189,7 +189,7 @@ export default function SurveyListToolbar({
           />
         </label>
 
-        <label className="min-w-[145px] flex-1 sm:max-w-[180px]">
+        <label className="min-w-36.25 flex-1 sm:max-w-45">
           <span className="mb-1 flex items-center gap-1 text-[10px] font-bold tracking-[0.08em] text-[#8A9BB0] uppercase">
             <CalendarDays className="size-3" />
             Run to

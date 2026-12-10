@@ -120,7 +120,7 @@ function StatCard({
   return (
     <div className="flex w-full items-center gap-2.5 rounded-2xl border border-[#DFE6EE] bg-white px-3.5 py-2.5 shadow-[0_6px_20px_rgba(13,31,60,0.04)] sm:w-auto sm:min-w-40">
       <div className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${tones[tone]}`}>
-        <Icon className="size-[18px]" />
+        <Icon className="size-4.5" />
       </div>
       <div className="min-w-0">
         <div className="text-lg leading-none font-extrabold text-[#0D1F3C]">

@@ -187,9 +187,9 @@ export default function ClientHomePage({
           ) : latestCultureScore ? (
             <div className="grid gap-4 bg-[#F8FBFD] p-6 sm:grid-cols-2">
               <div className="rounded-xl border border-[#DCE7EC] bg-white p-5">
-                <div className="text-xs font-bold tracking-[0.1em] text-[#6D819A] uppercase">Latest overall score</div>
+                <div className="text-xs font-bold tracking-widest text-[#6D819A] uppercase">Latest overall score</div>
                 <div className="mt-3 flex items-end gap-2">
-                  <div className="text-5xl font-extrabold tracking-[-0.05em] text-[#0A8A7E]">{latestCultureScore.score}%</div>
+                  <div className="text-5xl font-extrabold tracking-tighter text-[#0A8A7E]">{latestCultureScore.score}%</div>
                   <div className="pb-1 text-xs font-semibold text-[#8A9BB0]">normalised</div>
                 </div>
                 <div className="mt-3 text-sm font-bold text-[#314966]">{latestCultureScore.surveyTitle}</div>
@@ -197,7 +197,7 @@ export default function ClientHomePage({
               </div>
 
               <div className="rounded-xl border border-[#DCE7EC] bg-white p-5">
-                <div className="text-xs font-bold tracking-[0.1em] text-[#6D819A] uppercase">Historical comparison</div>
+                <div className="text-xs font-bold tracking-widest text-[#6D819A] uppercase">Historical comparison</div>
                 {previousCultureScore && scoreChange != null ? (
                   <>
                     <div className={`mt-3 flex items-center gap-2 ${scoreChange > 0 ? 'text-[#0A8A7E]' : scoreChange < 0 ? 'text-[#B4533C]' : 'text-[#526A88]'}`}>
@@ -269,7 +269,7 @@ export default function ClientHomePage({
               ].map(([label, value]) => (
                 <div key={label} className="rounded-xl border border-[#DFE7F0] bg-white px-2 py-4 text-center">
                   <div className="text-2xl font-extrabold text-[#0D1F3C] sm:text-3xl">{String(value).padStart(2, '0')}</div>
-                  <div className="mt-1 text-[10px] font-bold tracking-[0.1em] text-[#8A9BB0] uppercase sm:text-xs">{label}</div>
+                  <div className="mt-1 text-[10px] font-bold tracking-widest text-[#8A9BB0] uppercase sm:text-xs">{label}</div>
                 </div>
               ))}
             </div>

@@ -39,6 +39,8 @@ test('creates a formatted analysed workbook with native numeric values', async (
   assert.equal(analysis.getCell('C5').value, 0.75)
   assert.equal(analysis.getColumn(3).numFmt, '0.0%')
   assert.equal(analysis.getColumn(2).numFmt, '0.00')
-  assert.equal(analysis.views[0]?.ySplit, 4)
+  const view = analysis.views[0]
+  assert.ok(view?.state === 'frozen', 'Expected the analysis worksheet to have frozen panes.')
+  assert.equal(view.ySplit, 4)
   assert.ok(analysis.autoFilter)
 })

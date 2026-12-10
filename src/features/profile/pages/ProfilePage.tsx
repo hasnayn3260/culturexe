@@ -64,7 +64,7 @@ export default function ProfilePage({
 
       <section className="overflow-hidden rounded-2xl border border-[#DFE6EE] bg-white shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
         <div className="flex items-center gap-4 border-b border-[#E8EDF3] px-6 py-5">
-          <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#1BBFB0] to-[#3A8FC4] text-lg font-extrabold text-white">
+          <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#1BBFB0] to-[#3A8FC4] text-lg font-extrabold text-white">
             {getInitials(fullName)}
           </div>
           <div className="min-w-0">

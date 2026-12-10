@@ -13,9 +13,14 @@ import {
 } from '@/components/ui/select'
 import type {
   ClientDimensionResult,
-  ClientThemeCoverage,
   HistoricalAssessmentType,
 } from '@/features/client/hooks/useClientHistoricalResults'
+
+type ClientThemeCoverage = Pick<ClientDimensionResult, 'assessmentType' | 'surveyId' | 'surveyTitle' | 'assessmentDate'> & {
+  theme: string
+  promptCount: number
+  responseCount: number
+}
 
 type ClientHistoricalResultsPageProps = {
   dimensions: ClientDimensionResult[]
@@ -165,7 +170,7 @@ export default function ClientHistoricalResultsPage({
               360° assessments
             </Button>
           </div>
-          <div className="w-full lg:w-[360px]">
+          <div className="w-full lg:w-90">
             <Select value={selectedSurveyId} onValueChange={(value) => setSurveyId(value || ALL_SURVEYS)}>
               <SelectTrigger aria-label="Select historical survey" className="w-full bg-white">
                 <SelectValue>

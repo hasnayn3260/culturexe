@@ -245,7 +245,7 @@ export default function SurveyUsersTable({
         className={`overflow-x-auto touch-pan-y ${dragging ? 'cursor-grabbing select-none' : 'cursor-grab'}`}
         aria-label="Survey users table. Drag horizontally to view more columns."
       >
-        <table className="w-full min-w-[1450px] border-collapse text-left">
+        <table className="w-full min-w-362.5 border-collapse text-left">
           <thead className="bg-[#F7F9FC]">
             <tr>
               {columns.map((column) => {

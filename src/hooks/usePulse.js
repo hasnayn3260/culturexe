@@ -1,41 +1,32 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import supabase from '../lib/supabaseClient'
-import { reportClientError } from '../lib/errors/normaliseClientError'
+import { useScopedRequest } from './useScopedRequest'
+
+const EMPTY_ENTRIES = []
+
+async function readEntries(orgId, signal) {
+  const query = supabase.from('pulse_entries').select('*').order('created_at', { ascending: false })
+  if (orgId) query.eq('org_id', orgId)
+  return query.abortSignal(signal)
+}
 
 export function usePulse(orgId) {
-  const [entries, setEntries] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const { data: entries, loading, error, refetch } = useScopedRequest(readEntries, {
+    scope: orgId,
+    emptyData: EMPTY_ENTRIES,
+    errorMessage: 'Pulse entries could not be loaded.',
+  })
 
-  const fetchEntries = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      let query = supabase
-        .from('pulse_entries')
-        .select('*')
-        .order('created_at', { ascending: false })
-
-      if (orgId) {
-        query = query.eq('org_id', orgId)
-      }
-
-      const { data, error: err } = await query
-      if (err) throw err
-      setEntries(data || [])
-    } catch (e) {
-      setError(reportClientError(e, 'Pulse entries could not be loaded.'))
-    } finally {
-      setLoading(false)
-    }
-  }, [orgId])
-
-  useEffect(() => { fetchEntries() }, [fetchEntries])
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   const stats = (() => {
     const total = entries.length
     const flagged = entries.filter(e => e.flagged).length
-    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+    const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000)
     const thisWeek = entries.filter(e => new Date(e.created_at) >= sevenDaysAgo).length
     const withSentiment = entries.filter(e => e.sentiment != null && !isNaN(Number(e.sentiment)))
     const avgSentiment = withSentiment.length > 0
@@ -55,8 +46,8 @@ export function usePulse(orgId) {
         flagged: false,
       })
     if (err) throw err
-    await fetchEntries()
+    await refetch()
   }
 
-  return { entries, loading, error, stats, createEntry, refetch: fetchEntries }
+  return { entries, loading, error, stats, createEntry, refetch }
 }

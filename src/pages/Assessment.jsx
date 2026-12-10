@@ -519,15 +519,16 @@ export default function Assessment({ previewMode = false }) {
       Object.keys(answers).length === 0
     ) return undefined
 
-    if (draftSaveTimerRef.current) clearTimeout(draftSaveTimerRef.current)
-    setDraftSaveState('saving')
-
-    draftSaveTimerRef.current = window.setTimeout(async () => {
+    let active = true
+    const timer = window.setTimeout(async () => {
+      draftSaveTimerRef.current = null
+      setDraftSaveState('saving')
       const { data, error } = await supabase.rpc('save_survey_draft', {
         p_token: respondent.token,
         p_answers: answers,
       })
 
+      if (!active) return
       if (error) {
         setDraftSaveState('error')
         return
@@ -544,10 +545,12 @@ export default function Assessment({ previewMode = false }) {
       }
       setDraftSaveState('saved')
     }, 800)
+    draftSaveTimerRef.current = timer
 
     return () => {
-      if (draftSaveTimerRef.current) {
-        clearTimeout(draftSaveTimerRef.current)
+      active = false
+      clearTimeout(timer)
+      if (draftSaveTimerRef.current === timer) {
         draftSaveTimerRef.current = null
       }
     }
@@ -766,8 +769,6 @@ export default function Assessment({ previewMode = false }) {
   }
 
   // ── Phase: survey ───────────────────────────────────────────
-
-  const hasLikertOnPage = currentPage.qs.some(q => q.question_type === 'likert' || q.question_type === 'LIKERT')
 
   return (
     <PageShell

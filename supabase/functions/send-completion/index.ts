@@ -62,7 +62,8 @@ serve(async (req: Request) => {
     if (rErr) return json({ error: rErr.message }, 500)
     if (!respondent?.email) return json({ skipped: 'no email for respondent' })
 
-    const surveyTitle = (respondent as any).survey?.title ?? 'the survey'
+    const survey = Array.isArray(respondent.survey) ? respondent.survey[0] : respondent.survey
+    const surveyTitle = typeof survey?.title === 'string' ? survey.title : 'the survey'
     const firstName = (respondent.name ?? '').trim().split(' ')[0] || 'there'
 
     const res = await fetch('https://api.resend.com/emails', {

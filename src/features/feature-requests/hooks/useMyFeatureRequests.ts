@@ -9,7 +9,7 @@ import type { FeatureRequest } from '../types'
 export function useMyFeatureRequests(userId?: string | null, enabled = true) {
   const [requests, setRequests] = useState<FeatureRequest[]>([])
   const [loading, setLoading] = useState(enabled)
-  const [error, setError] = useState<unknown>(null)
+  const [error, setError] = useState<string | null>(null)
   const refetch = useCallback(async () => {
     if (!enabled) return
     setLoading(true)

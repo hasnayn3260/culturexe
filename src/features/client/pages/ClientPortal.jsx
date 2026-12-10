@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../../hooks/useAuth'
 import { useClientSurvey } from '../hooks/useClientSurvey'
@@ -38,9 +38,9 @@ import { openFeatureRequest } from '../../feature-requests/events'
 
 // ── Helpers ────────────────────────────────────────────────
 
-function calcTimeLeft(liveEnd) {
+function calcTimeLeft(liveEnd, now) {
   if (!liveEnd) return null
-  const diff = new Date(liveEnd).getTime() - Date.now()
+  const diff = new Date(liveEnd).getTime() - now
   if (diff <= 0) return { expired: true, total: 0, days: 0, hours: 0, minutes: 0, seconds: 0 }
   const days    = Math.floor(diff / 86400000)
   const hours   = Math.floor((diff % 86400000) / 3600000)
@@ -50,13 +50,12 @@ function calcTimeLeft(liveEnd) {
 }
 
 function useCountdown(liveEnd) {
-  const [t, setT] = useState(() => calcTimeLeft(liveEnd))
+  const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    setT(calcTimeLeft(liveEnd))
-    const id = setInterval(() => setT(calcTimeLeft(liveEnd)), 1000)
+    const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
-  }, [liveEnd])
-  return t
+  }, [])
+  return calcTimeLeft(liveEnd, now)
 }
 
 function formatCountdown(t) {
@@ -77,6 +76,7 @@ function isAnswered(q, val) {
 
 const SCALE = [1, 2, 3, 4, 5]
 const SCALE_LABELS = { 1: 'Strongly Disagree', 2: 'Disagree', 3: 'Neutral', 4: 'Agree', 5: 'Strongly Agree' }
+const EMPTY_ANSWERS = {}
 
 function Spin({ size = 20, color = '#1BBFB0' }) {
   return <span style={{ display: 'inline-block', width: size, height: size, borderRadius: '50%', border: `2px solid ${color}22`, borderTopColor: color, animation: 'cp-spin 0.7s linear infinite', flexShrink: 0 }} />
@@ -318,6 +318,14 @@ export default function ClientPortal() {
   const [screen,      setScreen]      = useState('home')
   const [focusedNewsId, setFocusedNewsId] = useState(null)
   const [selectedSurveyId, setSelectedSurveyId] = useState(null)
+  const [previousOrganisationId, setPreviousOrganisationId] = useState(effectiveOrganisationId)
+
+  if (previousOrganisationId !== effectiveOrganisationId) {
+    setPreviousOrganisationId(effectiveOrganisationId)
+    setSelectedSurveyId(null)
+    setScreen('home')
+  }
+
   const { survey, availableSurveys, questions, respondent, existingResponse, loading, error, saveDraft, markStarted, submitResponse } = useClientSurvey(
     user?.email,
     user?.id,
@@ -352,22 +360,20 @@ export default function ClientPortal() {
     isReadOnlyPreview ? effectiveOrganisationId : null,
   )
 
-  const [answers,     setAnswers]     = useState({})
+  const surveyId = survey?.id
+  const [previousSurveyId, setPreviousSurveyId] = useState(surveyId)
+  const [editedAnswers, setEditedAnswers] = useState(null)
   const [page,        setPage]        = useState(0)
   const [saveState,   setSaveState]   = useState('idle') // idle | saving | saved | error
   const [submitting,  setSubmitting]  = useState(false)
-  const [submitted,   setSubmitted]   = useState(false)
   const [submitErr,   setSubmitErr]   = useState('')
   const [showWelcome, setShowWelcome] = useState(true)
   const [triedNext,   setTriedNext]   = useState(false)
   const [showIncomplete, setShowIncomplete] = useState(false)
   const [profileOrganisationName, setProfileOrganisationName] = useState(null)
-  const autoSaveTimer = useRef(null)
-
-  useEffect(() => {
-    setSelectedSurveyId(null)
-    setScreen('home')
-  }, [effectiveOrganisationId])
+  const surveySession = useRef(null)
+  const answers = editedAnswers ?? existingResponse?.answers ?? respondent?.draft_answers ?? EMPTY_ANSWERS
+  const submitted = Boolean(existingResponse)
 
   const countdown = useCountdown(survey?.live_end)
   const timer     = formatCountdown(countdown)
@@ -375,18 +381,27 @@ export default function ClientPortal() {
   const isLive    = surveyStatus === 'live'
   const isClosed  = surveyStatus === 'closed'
 
-  useEffect(() => {
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-    setAnswers({})
+  if (previousSurveyId !== surveyId) {
+    setPreviousSurveyId(surveyId)
+    setEditedAnswers(null)
     setPage(0)
     setSaveState('idle')
     setSubmitting(false)
-    setSubmitted(false)
     setSubmitErr('')
     setShowWelcome(true)
     setTriedNext(false)
     setShowIncomplete(false)
-  }, [survey?.id])
+  }
+
+  useLayoutEffect(() => {
+    const session = { surveyId, active: true, editedAnswers: null, autoSaveTimer: undefined, savedStatusTimer: undefined, saveId: 0 }
+    surveySession.current = session
+    return () => {
+      session.active = false
+      clearTimeout(session.autoSaveTimer)
+      clearTimeout(session.savedStatusTimer)
+    }
+  }, [surveyId])
 
   useEffect(() => {
     let active = true
@@ -417,30 +432,32 @@ export default function ClientPortal() {
     markStarted().catch(() => {})
   }, [existingResponse, isLive, isReadOnlyPreview, markStarted, respondent, screen])
 
-  // Seed answers from existing response or draft
-  useEffect(() => {
-    if (existingResponse?.answers && Object.keys(existingResponse.answers).length > 0) {
-      setAnswers(existingResponse.answers); setSubmitted(true)
-    } else if (respondent?.draft_answers && Object.keys(respondent.draft_answers).length > 0) {
-      setAnswers(respondent.draft_answers)
+  async function saveSurveyProgress(session, nextAnswers) {
+    if (!session?.active || session.surveyId !== surveyId) return
+    clearTimeout(session.autoSaveTimer)
+    clearTimeout(session.savedStatusTimer)
+    const saveId = ++session.saveId
+    setSaveState('saving')
+    try {
+      await saveDraft(nextAnswers)
+      if (!session.active || session.saveId !== saveId) return
+      setSaveState('saved')
+      session.savedStatusTimer = setTimeout(() => setSaveState('idle'), 2500)
+    } catch {
+      if (session.active && session.saveId === saveId) setSaveState('error')
     }
-  }, [existingResponse, respondent])
-
-  // Auto-save draft 1.5s after last change
-  const triggerAutoSave = useCallback((ans) => {
-    if (isReadOnlyPreview) return
-    if (!respondent || !isLive) return
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current)
-    autoSaveTimer.current = setTimeout(async () => {
-      setSaveState('saving')
-      try { await saveDraft(ans); setSaveState('saved'); setTimeout(() => setSaveState('idle'), 2500) }
-      catch { setSaveState('error') }
-    }, 1500)
-  }, [isReadOnlyPreview, respondent, isLive, saveDraft])
+  }
 
   function handleAnswer(qId, val) {
     if (isReadOnlyPreview) return
-    setAnswers(prev => { const next = { ...prev, [qId]: val }; triggerAutoSave(next); return next })
+    const session = surveySession.current
+    if (!session?.active || session.surveyId !== surveyId) return
+    const nextAnswers = { ...(session.editedAnswers ?? answers), [qId]: val }
+    session.editedAnswers = nextAnswers
+    setEditedAnswers(nextAnswers)
+    if (!respondent || !isLive) return
+    clearTimeout(session.autoSaveTimer)
+    session.autoSaveTimer = setTimeout(() => void saveSurveyProgress(session, nextAnswers), 1500)
   }
 
   // Paging: by dimension, else chunks of 6
@@ -470,17 +487,27 @@ export default function ClientPortal() {
   const isLastPage        = page === pages.length - 1
   const sectionDone       = currentPage.qs.every(q => !isRequired(q) || isAnswered(q, answers[q.id]))
 
-  async function handleSaveDraft() {
-    setSaveState('saving')
-    try { await saveDraft(answers); setSaveState('saved'); setTimeout(() => setSaveState('idle'), 2500) }
-    catch { setSaveState('error') }
+  function handleSaveDraft() {
+    return saveSurveyProgress(surveySession.current, answers)
   }
 
   async function handleSubmit() {
-    setSubmitErr(''); setSubmitting(true)
-    try { await submitResponse(answers); setSubmitted(true); setScreen('complete') }
-    catch (e) { setSubmitErr(e.message || 'Something went wrong.') }
-    finally { setSubmitting(false) }
+    const session = surveySession.current
+    if (!session?.active) return
+    clearTimeout(session.autoSaveTimer)
+    clearTimeout(session.savedStatusTimer)
+    session.saveId++
+    setSaveState('idle')
+    setSubmitErr('')
+    setSubmitting(true)
+    try {
+      await submitResponse(answers)
+      if (session.active) setScreen('complete')
+    } catch (error) {
+      if (session.active) setSubmitErr(error.message || 'Something went wrong.')
+    } finally {
+      if (session.active) setSubmitting(false)
+    }
   }
 
   function handleNext() {
@@ -559,7 +586,7 @@ export default function ClientPortal() {
           onScreenChange={(nextScreen) => setScreen(nextScreen)}
           unreadNewsCount={unreadNewsCount}
         />
-        <SidebarInset className="consultant-main bg-[var(--bg)]">
+        <SidebarInset className="consultant-main bg-(--bg)">
           <div className="consultant-topbar gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <SidebarTrigger className="text-[#4A6380] hover:bg-[#EEF5F9] hover:text-[#0D1F3C]" />
@@ -567,7 +594,7 @@ export default function ClientPortal() {
                 {screen === 'profile' ? 'My Profile' : screen === 'settings' ? 'Settings' : screen === 'active-surveys' ? 'Active Surveys' : screen === 'historical-results' ? 'Historical Results' : screen === 'news-updates' ? 'News & Updates' : screen === 'my-issues' ? 'My Issues' : screen === 'my-feature-requests' ? 'My Suggestions' : screen === 'survey' ? 'Survey' : screen === 'complete' ? 'Survey complete' : 'Home'}
               </div>
               {isReadOnlyPreview && previewOrganisations.length > 0 && (
-                <div className="hidden min-w-0 border-l border-[#E8EFF5] pl-3 md:block md:w-[260px]">
+                <div className="hidden min-w-0 border-l border-[#E8EFF5] pl-3 md:block md:w-65">
                   <Select value={previewOrganisation?.id || null} onValueChange={selectPreviewOrganisation}>
                     <SelectTrigger aria-label="Preview organisation" className="h-10 w-full border-[#DCE4EE] bg-white text-[#0D1F3C] shadow-none">
                       <SelectValue placeholder="Select organisation">

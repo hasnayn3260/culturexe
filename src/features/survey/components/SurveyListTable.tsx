@@ -313,7 +313,7 @@ export default function SurveyListTable({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] table-fixed border-collapse text-left text-sm">
+        <table className="w-full min-w-225 table-fixed border-collapse text-left text-sm">
           <thead className="bg-[#F7F9FC]">
             <tr className="border-b border-[#DFE6EE]">
               <th scope="col" className="w-[25%] px-4 py-3 font-semibold text-[#526A88]">
@@ -376,7 +376,7 @@ export default function SurveyListTable({
                   <SortIcon active={sort.key === 'updatedAt'} direction={sort.direction} />
                 </button>
               </th>
-              <th scope="col" className="w-[64px] px-3 py-3 text-right font-semibold text-[#526A88]">
+              <th scope="col" className="w-16 px-3 py-3 text-right font-semibold text-[#526A88]">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -482,7 +482,7 @@ export default function SurveyListTable({
                   </div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#E8EEF4]">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#1BBFB0] to-[#25C7B8]"
+                      className="h-full rounded-full bg-linear-to-r from-[#1BBFB0] to-[#25C7B8]"
                       style={{ width: `${Math.min(survey.completionRate, 100)}%` }}
                     />
                   </div>

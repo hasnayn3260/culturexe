@@ -101,8 +101,8 @@ export default function SessionManagement() {
         ) : sessions.length === 0 ? (
           <div className="px-6 py-12 text-center text-sm text-[#71849C]">No active sessions were found.</div>
         ) : (
-          <div className="max-h-[390px] overflow-auto">
-            <table className="w-full min-w-[760px] text-left">
+          <div className="max-h-97.5 overflow-auto">
+            <table className="w-full min-w-190 text-left">
               <thead className="sticky top-0 z-10 bg-[#F7F9FC] text-xs uppercase tracking-[0.08em] text-[#8193AA]">
                 <tr><th className="px-6 py-3.5">Device</th><th className="px-4 py-3.5">Status</th><th className="px-4 py-3.5">Last used</th><th className="px-4 py-3.5">Signed in</th><th className="px-6 py-3.5 text-right">Actions</th></tr>
               </thead>

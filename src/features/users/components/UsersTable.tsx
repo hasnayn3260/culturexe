@@ -123,7 +123,7 @@ const columns: Column[] = [
     width: 'min-w-[230px]',
     render: (user) => (
       <div className="flex items-center gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#1BBFB0] to-[#3A8FC4] text-xs font-extrabold text-white">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#1BBFB0] to-[#3A8FC4] text-xs font-extrabold text-white">
           {initials(user)}
         </div>
         <div className="min-w-0">
@@ -391,7 +391,7 @@ export default function UsersTable({
         onPointerMove={dragTable}
         onPointerUp={stopDragging}
         onPointerCancel={stopDragging}
-        className={`max-h-[408px] overflow-auto ${
+        className={`max-h-102 overflow-auto ${
           dragging ? 'cursor-grabbing select-none' : 'cursor-grab'
         }`}
       >
@@ -419,7 +419,7 @@ export default function UsersTable({
               ))}
               <th
                 scope="col"
-                className="sticky right-0 z-10 min-w-[76px] border-l border-[#E8EDF3] bg-[#F7F9FC] px-4 py-3 text-right font-semibold text-[#526A88]"
+                className="sticky right-0 z-10 min-w-19 border-l border-[#E8EDF3] bg-[#F7F9FC] px-4 py-3 text-right font-semibold text-[#526A88]"
               >
                 Actions
               </th>
@@ -428,7 +428,7 @@ export default function UsersTable({
 
           <tbody>
             {loading && Array.from({ length: 5 }, (_, row) => (
-              <tr key={row} className="h-[72px] border-b border-[#EDF1F5] last:border-0">
+              <tr key={row} className="h-18 border-b border-[#EDF1F5] last:border-0">
                 {columns.map((column) => (
                   <td key={column.id} className="px-4 py-4">
                     <Skeleton className="h-5 w-3/4 bg-[#E9EEF4]" />
@@ -465,7 +465,7 @@ export default function UsersTable({
                   aria-label={`Edit ${user.fullName || user.email || 'user'}`}
                   onClick={() => openRow(user)}
                   onKeyDown={(event) => handleRowKeyDown(event, user)}
-                  className="h-[72px] cursor-pointer border-b border-[#EDF1F5] text-[#526A88] transition-colors last:border-0 hover:bg-[#FAFBFD] focus-visible:bg-[#F3F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1BBFB0]/40"
+                  className="h-18 cursor-pointer border-b border-[#EDF1F5] text-[#526A88] transition-colors last:border-0 hover:bg-[#FAFBFD] focus-visible:bg-[#F3F9FA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1BBFB0]/40"
                 >
                   {columns.map((column) => (
                     <td key={column.id} className={`${column.width} px-4 py-3.5`}>
@@ -474,7 +474,7 @@ export default function UsersTable({
                   ))}
                   <td
                     onClick={(event) => event.stopPropagation()}
-                    className="sticky right-0 z-[1] border-l border-[#EDF1F5] bg-white px-4 py-3 text-right group-hover:bg-[#FAFBFD]"
+                    className="sticky right-0 z-1 border-l border-[#EDF1F5] bg-white px-4 py-3 text-right group-hover:bg-[#FAFBFD]"
                   >
                     <DropdownMenu>
                       <DropdownMenuTrigger

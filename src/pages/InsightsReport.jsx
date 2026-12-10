@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { dimensions } from '../data/dimensions'
 import { useOrganisations } from '../hooks/useOrganisations'
 import { useAssessments } from '../hooks/useAssessments'
 import { useReports } from '../hooks/useReports'
+import { useScopedRequest } from '../hooks/useScopedRequest'
 import supabase from '../lib/supabaseClient'
 import PercentageBar from '../features/analytics/components/PercentageBar'
 
@@ -47,64 +48,44 @@ function Spinner() {
   )
 }
 
+async function readReport(assessmentId, signal) {
+  return supabase.from('reports')
+    .select('*')
+    .eq('assessment_id', assessmentId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+    .abortSignal(signal)
+}
+
 export default function InsightsReport() {
   const { organisations, loading: orgsLoading }    = useOrganisations()
   const { assessments, loading: assessLoading }    = useAssessments()
   const { releaseReport }                          = useReports()
 
-  const [selectedOrgId, setSelectedOrgId]           = useState('')
-  const [selectedAssessmentId, setSelectedAssessmentId] = useState('')
-  const [report, setReport]                         = useState(null)
-  const [reportLoading, setReportLoading]           = useState(false)
-  const [reportError, setReportError]               = useState('')
-  const [notes, setNotes]                           = useState('')
-  const [notesSaving, setNotesSaving]               = useState(false)
-  const [releasing, setReleasing]                   = useState(false)
-  const [released, setReleased]                     = useState(false)
+  const [preferredOrgId, setPreferredOrgId] = useState('')
+  const [preferredAssessmentId, setPreferredAssessmentId] = useState('')
+  const [noteDraft, setNoteDraft] = useState(null)
+  const [savingReportId, setSavingReportId] = useState(null)
+  const [releasingReportId, setReleasingReportId] = useState(null)
 
-  useEffect(() => {
-    if (!orgsLoading && organisations.length > 0 && !selectedOrgId) {
-      setSelectedOrgId(String(organisations[0].id))
-    }
-  }, [orgsLoading, organisations, selectedOrgId])
-
-  const orgAssessments = assessments.filter(a => String(a.org_id) === String(selectedOrgId))
-
-  useEffect(() => {
-    if (assessLoading) return
-    if (orgAssessments.length > 0) {
-      setSelectedAssessmentId(String(orgAssessments[0].id))
-    } else {
-      setSelectedAssessmentId('')
-      setReport(null)
-    }
-  }, [selectedOrgId, assessLoading])
-
-  useEffect(() => {
-    if (!selectedAssessmentId) { setReport(null); return }
-    setReportLoading(true)
-    setReportError('')
-    supabase
-      .from('reports')
-      .select('*')
-      .eq('assessment_id', selectedAssessmentId)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (error) {
-          setReportError(error.message)
-        } else {
-          setReport(data || null)
-          setNotes(data?.consultant_notes || '')
-          setReleased(data?.status === 'released')
-        }
-        setReportLoading(false)
-      })
-  }, [selectedAssessmentId])
-
-  const selectedAssessment = assessments.find(a => String(a.id) === String(selectedAssessmentId))
-  const selectedOrg        = organisations.find(o => String(o.id) === String(selectedOrgId))
+  const selectedOrg = organisations.find(o => String(o.id) === preferredOrgId) ?? organisations[0]
+  const selectedOrgId = selectedOrg ? String(selectedOrg.id) : ''
+  const orgAssessments = selectedOrg
+    ? assessments.filter(a => String(a.org_id) === selectedOrgId)
+    : []
+  const selectedAssessment = orgAssessments.find(a => String(a.id) === preferredAssessmentId) ?? orgAssessments[0]
+  const selectedAssessmentId = selectedAssessment ? String(selectedAssessment.id) : ''
+  const { data: report, loading: reportLoading, error: reportError, refetch: refetchReport } = useScopedRequest(readReport, {
+    scope: selectedAssessmentId,
+    enabled: Boolean(selectedAssessmentId),
+    emptyData: null,
+    errorMessage: 'The assessment report could not be loaded.',
+  })
+  const notes = noteDraft?.reportId === report?.id ? noteDraft?.text ?? '' : report?.consultant_notes || ''
+  const notesSaving = Boolean(report?.id && savingReportId === report.id)
+  const releasing = Boolean(report?.id && releasingReportId === report.id)
+  const released = report?.status === 'released'
 
   const scores       = report?.scores || DEMO_SCORES
   const isDemo       = !report?.scores
@@ -124,19 +105,25 @@ export default function InsightsReport() {
 
   async function handleNoteBlur() {
     if (!report?.id || notes === (report.consultant_notes || '')) return
-    setNotesSaving(true)
-    await supabase.from('reports').update({ consultant_notes: notes }).eq('id', report.id)
-    setNotesSaving(false)
+    const id = report.id
+    setSavingReportId(id)
+    try {
+      const { error } = await supabase.from('reports').update({ consultant_notes: notes }).eq('id', id)
+      if (!error) await refetchReport({ silent: true })
+    } finally {
+      setSavingReportId(current => current === id ? null : current)
+    }
   }
 
   async function handleRelease() {
     if (!report?.id) return
-    setReleasing(true)
+    const id = report.id
+    setReleasingReportId(id)
     try {
-      await releaseReport(report.id)
-      setReleased(true)
+      await releaseReport(id)
+      await refetchReport({ silent: true })
     } finally {
-      setReleasing(false)
+      setReleasingReportId(current => current === id ? null : current)
     }
   }
 
@@ -156,7 +143,11 @@ export default function InsightsReport() {
           className="form-input"
           style={{ maxWidth: 240 }}
           value={selectedOrgId}
-          onChange={e => setSelectedOrgId(e.target.value)}
+          onChange={e => {
+            setPreferredOrgId(e.target.value)
+            setPreferredAssessmentId('')
+            setNoteDraft(null)
+          }}
           disabled={orgsLoading}
         >
           {orgsLoading
@@ -170,7 +161,10 @@ export default function InsightsReport() {
           className="form-input"
           style={{ maxWidth: 280 }}
           value={selectedAssessmentId}
-          onChange={e => setSelectedAssessmentId(e.target.value)}
+          onChange={e => {
+            setPreferredAssessmentId(e.target.value)
+            setNoteDraft(null)
+          }}
           disabled={assessLoading || orgAssessments.length === 0}
         >
           {assessLoading
@@ -203,7 +197,7 @@ export default function InsightsReport() {
 
       {isDemo && !reportLoading && selectedAssessmentId && (
         <div style={{ padding: '11px 16px', background: 'rgba(27,191,176,0.06)', border: '1px solid rgba(27,191,176,0.18)', borderRadius: 10, fontSize: 13, color: 'var(--text2)', marginBottom: 20 }}>
-          No report exists for this assessment yet — showing sample data.
+          {reportError ? 'Showing sample data while the report is unavailable.' : 'No report exists for this assessment yet — showing sample data.'}
         </div>
       )}
 
@@ -339,7 +333,7 @@ export default function InsightsReport() {
                   placeholder={report ? 'Add your interpretation and recommendations…' : 'Save a report first to add notes.'}
                   value={notes}
                   disabled={!report}
-                  onChange={e => setNotes(e.target.value)}
+                  onChange={e => setNoteDraft({ reportId: report?.id, text: e.target.value })}
                   onBlur={handleNoteBlur}
                 />
                 {!report && selectedAssessmentId && (

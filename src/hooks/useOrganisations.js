@@ -1,30 +1,18 @@
-import { useState, useEffect, useCallback } from 'react'
 import supabase from '../lib/supabaseClient'
-import { reportClientError } from '../lib/errors/normaliseClientError'
+import { useScopedRequest } from './useScopedRequest'
+
+const EMPTY_ORGANISATIONS = []
+
+async function readOrganisations(_scope, signal) {
+  return supabase.from('organisations').select('*')
+    .order('created_at', { ascending: false }).abortSignal(signal)
+}
 
 export function useOrganisations() {
-  const [organisations, setOrganisations] = useState([])
-  const [loading, setLoading]             = useState(true)
-  const [error, setError]                 = useState(null)
-
-  const fetch = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const { data, error: err } = await supabase
-        .from('organisations')
-        .select('*')
-        .order('created_at', { ascending: false })
-      if (err) throw err
-      setOrganisations(data || [])
-    } catch (e) {
-      setError(reportClientError(e, 'Organisations could not be loaded.'))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { fetch() }, [fetch])
+  const { data: organisations, loading, error, refetch } = useScopedRequest(readOrganisations, {
+    emptyData: EMPTY_ORGANISATIONS,
+    errorMessage: 'Organisations could not be loaded.',
+  })
 
   async function createOrganisation({ name, industry, employee_count, country, contact_name, contact_email, website, ...rest }) {
     const payload = {
@@ -41,7 +29,7 @@ export function useOrganisations() {
       .from('organisations')
       .insert(payload)
     if (err) throw err
-    await fetch()
+    await refetch()
   }
 
   async function updateOrganisation(id, updates) {
@@ -50,8 +38,8 @@ export function useOrganisations() {
       .update(updates)
       .eq('id', id)
     if (err) throw err
-    await fetch()
+    await refetch()
   }
 
-  return { organisations, loading, error, createOrganisation, updateOrganisation, refetch: fetch }
+  return { organisations, loading, error, createOrganisation, updateOrganisation, refetch }
 }

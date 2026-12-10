@@ -119,7 +119,7 @@ export default function OrganisationActionDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={pending ? undefined : onOpenChange}>
-      <AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-[18px] bg-white p-6 text-[#0D1F3C] shadow-[0_24px_64px_rgba(13,31,60,0.20)] ring-0 sm:max-w-[480px]">
+      <AlertDialogContent className="max-w-[calc(100%-2rem)] rounded-[18px] bg-white p-6 text-[#0D1F3C] shadow-[0_24px_64px_rgba(13,31,60,0.20)] ring-0 sm:max-w-120">
         <AlertDialogHeader className="items-start text-left">
           <AlertDialogMedia className={`rounded-xl ${details.iconClassName}`}>
             <Icon />

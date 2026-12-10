@@ -1010,7 +1010,7 @@ export default function SurveyRespondentsPanel({
                   className="grid gap-3 rounded-xl border border-[#E1E8EF] bg-white p-3 md:grid-cols-[minmax(180px,1.2fr)_minmax(130px,0.7fr)_minmax(110px,0.6fr)_minmax(210px,0.9fr)_auto] md:items-center"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#1BBFB0] to-[#3298C5] text-xs font-extrabold text-white">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-[#1BBFB0] to-[#3298C5] text-xs font-extrabold text-white">
                       {initials(respondent)}
                     </div>
                     <div className="min-w-0">

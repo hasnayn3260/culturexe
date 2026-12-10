@@ -1,36 +1,27 @@
-import { useState, useEffect, useCallback } from 'react'
 import supabase from '../lib/supabaseClient'
-import { reportClientError } from '../lib/errors/normaliseClientError'
+import { useScopedRequest } from './useScopedRequest'
+
+const EMPTY_REPORTS = []
+
+async function readReports(_scope, signal) {
+  const { data, error } = await supabase.from('reports')
+    .select(`*, assessments ( id, name, organisations ( id, name ) )`)
+    .order('created_at', { ascending: false }).abortSignal(signal)
+  if (error) return { error }
+  return {
+    data: (data || []).map((report) => ({
+      ...report,
+      assessment_name: report.assessments?.name || '—',
+      org_name: report.assessments?.organisations?.name || '—',
+    })),
+  }
+}
 
 export function useReports() {
-  const [reports, setReports] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError]     = useState(null)
-
-  const fetch = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const { data, error: err } = await supabase
-        .from('reports')
-        .select(`*, assessments ( id, name, organisations ( id, name ) )`)
-        .order('created_at', { ascending: false })
-      if (err) throw err
-      setReports(
-        (data || []).map(r => ({
-          ...r,
-          assessment_name: r.assessments?.name || '—',
-          org_name:        r.assessments?.organisations?.name || '—',
-        }))
-      )
-    } catch (e) {
-      setError(reportClientError(e, 'Reports could not be loaded.'))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { fetch() }, [fetch])
+  const { data: reports, loading, error, refetch } = useScopedRequest(readReports, {
+    emptyData: EMPTY_REPORTS,
+    errorMessage: 'Reports could not be loaded.',
+  })
 
   async function updateReport(id, updates) {
     const { error: err } = await supabase
@@ -38,7 +29,7 @@ export function useReports() {
       .update(updates)
       .eq('id', id)
     if (err) throw err
-    await fetch()
+    await refetch()
   }
 
   async function releaseReport(id) {
@@ -48,5 +39,5 @@ export function useReports() {
     })
   }
 
-  return { reports, loading, error, updateReport, releaseReport, refetch: fetch }
+  return { reports, loading, error, updateReport, releaseReport, refetch }
 }

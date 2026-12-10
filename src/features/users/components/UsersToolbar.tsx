@@ -69,7 +69,7 @@ export default function UsersToolbar({
   return (
     <div className="rounded-2xl border border-[#DFE6EE] bg-white p-4 shadow-[0_8px_24px_rgba(13,31,60,0.04)]">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="relative w-full xl:max-w-[360px]">
+        <div className="relative w-full xl:max-w-90">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[#8A9BB0]" />
           <Input
             type="search"
@@ -137,7 +137,7 @@ export default function UsersToolbar({
           value={filters.organisationId}
           onChange={(event) => update('organisationId', event.target.value)}
           aria-label="Filter by organisation"
-          className={`${selectClassName} w-[190px]`}
+          className={`${selectClassName} w-47.5`}
         >
           <option value="all">All organisations</option>
           {organisations.map((organisation) => (
@@ -152,7 +152,7 @@ export default function UsersToolbar({
           onChange={(event) =>
             update('role', event.target.value as UserFilters['role'])}
           aria-label="Filter by platform role"
-          className={`${selectClassName} w-[145px]`}
+          className={`${selectClassName} w-36.25`}
         >
           <option value="all">All roles</option>
           <option value="client">Client</option>
@@ -165,7 +165,7 @@ export default function UsersToolbar({
           onChange={(event) =>
             update('status', event.target.value as UserFilters['status'])}
           aria-label="Filter by account status"
-          className={`${selectClassName} w-[165px]`}
+          className={`${selectClassName} w-41.25`}
         >
           <option value="all">All statuses</option>
           {Object.entries(USER_STATUS_LABELS).map(([status, label]) => (
@@ -178,7 +178,7 @@ export default function UsersToolbar({
           onChange={(event) =>
             update('onboarding', event.target.value as UserFilters['onboarding'])}
           aria-label="Filter by onboarding status"
-          className={`${selectClassName} w-[190px]`}
+          className={`${selectClassName} w-47.5`}
         >
           <option value="all">All onboarding statuses</option>
           <option value="never_signed_in">Never signed in</option>
@@ -191,7 +191,7 @@ export default function UsersToolbar({
           value={filters.department}
           onChange={(event) => update('department', event.target.value)}
           aria-label="Filter by department"
-          className={`${selectClassName} w-[155px]`}
+          className={`${selectClassName} w-38.75`}
         >
           <option value="all">All departments</option>
           {departments.map((department) => (
@@ -203,7 +203,7 @@ export default function UsersToolbar({
           value={filters.branch}
           onChange={(event) => update('branch', event.target.value)}
           aria-label="Filter by branch"
-          className={`${selectClassName} w-[145px]`}
+          className={`${selectClassName} w-36.25`}
         >
           <option value="all">All branches</option>
           {branches.map((branch) => (

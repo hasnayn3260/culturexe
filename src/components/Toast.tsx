@@ -74,14 +74,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed bottom-6 right-6 z-[9999] flex flex-col gap-2.5"
+        className="pointer-events-none fixed bottom-6 right-6 z-9999 flex flex-col gap-2.5"
       >
         {toasts.map((toast) => (
           <div
             key={toast.id}
             role={toast.type === 'error' ? 'alert' : 'status'}
-            className={`pointer-events-auto max-w-[440px] animate-[toast-in_0.22s_ease] rounded-[10px] px-[18px] py-3 text-[13.5px] font-medium leading-6 text-white shadow-[0_4px_20px_rgba(0,0,0,0.18)] ${
-              toast.type === 'error' ? 'bg-[var(--coral)]' : 'bg-[var(--teal)]'
+            className={`pointer-events-auto max-w-110 animate-[toast-in_0.22s_ease] rounded-[10px] px-4.5 py-3 text-[13.5px] font-medium leading-6 text-white shadow-[0_4px_20px_rgba(0,0,0,0.18)] ${
+              toast.type === 'error' ? 'bg-(--coral)' : 'bg-(--teal)'
             }`}
           >
             {toast.message}

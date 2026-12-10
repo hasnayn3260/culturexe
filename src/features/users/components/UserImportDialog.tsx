@@ -671,8 +671,8 @@ export default function UserImportDialog({
                 )}
               </div>
 
-              <div className="max-h-[420px] overflow-auto rounded-xl border border-[#DFE6EE]">
-                <table className="w-full min-w-[1050px] table-fixed border-collapse text-left text-[10px] xl:text-[11px]" aria-labelledby="csv-preview-heading">
+              <div className="max-h-105 overflow-auto rounded-xl border border-[#DFE6EE]">
+                <table className="w-full min-w-262.5 table-fixed border-collapse text-left text-[10px] xl:text-[11px]" aria-labelledby="csv-preview-heading">
                   <colgroup>
                     <col className="w-[3%]" />
                     <col className="w-[5%]" />
@@ -690,7 +690,7 @@ export default function UserImportDialog({
                         <th
                           key={column.key}
                           title={column.description}
-                          className="break-words px-1.5 py-2.5 align-middle font-bold leading-4 text-[#526A88]"
+                          className="wrap-break-word px-1.5 py-2.5 align-middle font-bold leading-4 text-[#526A88]"
                         >
                           {column.label}
                           {column.required && (
@@ -771,13 +771,13 @@ export default function UserImportDialog({
                               <td
                                 key={column.key}
                                 title={message}
-                                className={`break-words px-1.5 py-2.5 align-top leading-4 ${
+                                className={`wrap-break-word px-1.5 py-2.5 align-top leading-4 ${
                                   message
                                     ? 'bg-[#FFF0EE] font-semibold text-[#B8372A]'
                                     : 'text-[#526A88]'
                                 }`}
                               >
-                                <span className="block break-words">
+                                <span className="block wrap-break-word">
                                   {fieldValue(row.values, column.key)}
                                 </span>
                                 {message && (

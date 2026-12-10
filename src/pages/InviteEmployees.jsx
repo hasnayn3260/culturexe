@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useOrganisations } from '../hooks/useOrganisations'
 import { useAssessments } from '../hooks/useAssessments'
 import { useResponses } from '../hooks/useResponses'
@@ -24,39 +24,27 @@ export default function InviteEmployees() {
   const { organisations, loading: orgsLoading }    = useOrganisations()
   const { assessments, loading: assessLoading }    = useAssessments()
 
-  const [selectedOrgId, setSelectedOrgId]               = useState('')
-  const [selectedAssessmentId, setSelectedAssessmentId] = useState('')
+  const [preferredOrgId, setPreferredOrgId]             = useState('')
+  const [preferredAssessmentId, setPreferredAssessmentId] = useState('')
   const [emailInput, setEmailInput]                     = useState('')
   const [sending, setSending]                           = useState(false)
   const [sendError, setSendError]                       = useState('')
-  const [generatedLinks, setGeneratedLinks]             = useState([])
+  const [linkBatch, setLinkBatch]                       = useState(null)
   const [copied, setCopied]                             = useState(null)
+
+  const selectedOrg = organisations.find(o => String(o.id) === preferredOrgId) ?? organisations[0]
+  const selectedOrgId = selectedOrg ? String(selectedOrg.id) : ''
+  const orgAssessments = selectedOrg
+    ? assessments.filter(a => String(a.org_id) === selectedOrgId)
+    : []
+  const selectedAssessment = orgAssessments.find(a => String(a.id) === preferredAssessmentId) ?? orgAssessments[0]
+  const selectedAssessmentId = selectedAssessment ? String(selectedAssessment.id) : ''
+  const generatedLinks = linkBatch?.assessmentId === selectedAssessmentId ? linkBatch.links : []
 
   const {
     tokens, totalInvited, completedCount, pendingCount, completionRate,
     loading: tokensLoading, refetch: refetchTokens,
   } = useResponses(selectedAssessmentId)
-
-  useEffect(() => {
-    if (!orgsLoading && organisations.length > 0 && !selectedOrgId) {
-      setSelectedOrgId(String(organisations[0].id))
-    }
-  }, [orgsLoading, organisations, selectedOrgId])
-
-  const orgAssessments = assessments.filter(a => String(a.org_id) === String(selectedOrgId))
-
-  useEffect(() => {
-    if (assessLoading) return
-    setGeneratedLinks([])
-    if (orgAssessments.length > 0) {
-      setSelectedAssessmentId(String(orgAssessments[0].id))
-    } else {
-      setSelectedAssessmentId('')
-    }
-  }, [selectedOrgId, assessLoading])
-
-  const selectedAssessment = assessments.find(a => String(a.id) === String(selectedAssessmentId))
-  const selectedOrg        = organisations.find(o => String(o.id) === String(selectedOrgId))
 
   const emailCount = emailInput.split(/[\n,;]+/).filter(e => e.trim().includes('@')).length
 
@@ -81,11 +69,14 @@ export default function InviteEmployees() {
         .insert(rows)
         .select()
       if (err) throw err
-      setGeneratedLinks((data || rows).map(row => ({
-        email: row.email,
-        token: row.token,
-        url: `${BASE_URL}/${row.token}`,
-      })))
+      setLinkBatch({
+        assessmentId: selectedAssessmentId,
+        links: (data || rows).map(row => ({
+          email: row.email,
+          token: row.token,
+          url: `${BASE_URL}/${row.token}`,
+        })),
+      })
       setEmailInput('')
       await refetchTokens()
     } catch (err) {
@@ -124,8 +115,13 @@ export default function InviteEmployees() {
           className="form-input"
           style={{ maxWidth: 220 }}
           value={selectedOrgId}
-          onChange={e => { setSelectedOrgId(e.target.value); setGeneratedLinks([]) }}
-          disabled={orgsLoading}
+          onChange={e => {
+            setPreferredOrgId(e.target.value)
+            setPreferredAssessmentId('')
+            setLinkBatch(null)
+            setCopied(null)
+          }}
+          disabled={orgsLoading || sending}
         >
           {orgsLoading
             ? <option>Loading…</option>
@@ -138,8 +134,12 @@ export default function InviteEmployees() {
           className="form-input"
           style={{ maxWidth: 280 }}
           value={selectedAssessmentId}
-          onChange={e => { setSelectedAssessmentId(e.target.value); setGeneratedLinks([]) }}
-          disabled={assessLoading || orgAssessments.length === 0}
+          onChange={e => {
+            setPreferredAssessmentId(e.target.value)
+            setLinkBatch(null)
+            setCopied(null)
+          }}
+          disabled={assessLoading || sending || orgAssessments.length === 0}
         >
           {assessLoading
             ? <option>Loading…</option>
@@ -197,7 +197,7 @@ export default function InviteEmployees() {
                   <button className="btn btn-outline btn-sm" onClick={copyAll}>
                     {copied === 'all' ? '✓ Copied!' : 'Copy All'}
                   </button>
-                  <button className="btn btn-outline btn-sm" onClick={() => setGeneratedLinks([])}>
+                  <button className="btn btn-outline btn-sm" onClick={() => { setLinkBatch(null); setCopied(null) }}>
                     + New Batch
                   </button>
                 </div>
