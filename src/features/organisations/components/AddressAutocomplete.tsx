@@ -6,12 +6,14 @@ import {
   findAddressSuggestions,
   getAddressPlace,
   newPlacesSessionToken,
+  PlacesRequestError,
   type AddressSuggestion,
 } from '../services/placesClient'
 import {
   addressFieldsFromGooglePlace,
   type AddressFieldValues,
 } from '../utils/googlePlaces'
+import AddressSearchAttribution from './AddressSearchAttribution'
 
 type AddressAutocompleteProps = {
   id: string
@@ -33,16 +35,19 @@ export default function AddressAutocomplete({
   onAddressSelected,
 }: AddressAutocompleteProps) {
   const sessionTokenRef = useRef(newPlacesSessionToken())
-  const selectedValueRef = useRef('')
+  const selectionRef = useRef<AbortController | null>(null)
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([])
+  const [typedQuery, setTypedQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [selecting, setSelecting] = useState(false)
   const [message, setMessage] = useState('')
 
+  useEffect(() => () => selectionRef.current?.abort(), [disabled, value])
+
   useEffect(() => {
     const query = value.trim()
-    if (disabled || query.length < 3 || query === selectedValueRef.current) {
+    if (disabled || query.length < 3 || query !== typedQuery) {
       setSuggestions([])
       setOpen(false)
       setLoading(false)
@@ -59,6 +64,7 @@ export default function AddressAutocomplete({
           sessionTokenRef.current,
           controller.signal,
         )
+        if (controller.signal.aborted) return
         setSuggestions(results)
         setOpen(results.length > 0)
       } catch (error) {
@@ -79,47 +85,71 @@ export default function AddressAutocomplete({
       window.clearTimeout(timeout)
       controller.abort()
     }
-  }, [disabled, value])
+  }, [disabled, typedQuery, value])
 
   async function selectSuggestion(suggestion: AddressSuggestion) {
+    selectionRef.current?.abort()
+    const controller = new AbortController()
+    selectionRef.current = controller
     setSelecting(true)
     setMessage('')
     setOpen(false)
     try {
-      const place = await getAddressPlace(
-        suggestion.placeId,
-        sessionTokenRef.current,
-      )
-      const address = addressFieldsFromGooglePlace(
-        place.formattedAddress,
-        place.addressComponents,
-      )
-      selectedValueRef.current = address.registeredAddress
+      let address: AddressFieldValues
+      if (suggestion.provider === 'geoapify') {
+        address = suggestion.address
+      } else {
+        const place = await getAddressPlace(suggestion.placeId, sessionTokenRef.current, controller.signal)
+        address = addressFieldsFromGooglePlace(place.formattedAddress, place.addressComponents)
+      }
+      if (controller.signal.aborted) return
+      setTypedQuery('')
       onAddressSelected(address)
       setSuggestions([])
       sessionTokenRef.current = newPlacesSessionToken()
     } catch (error) {
+      if (controller.signal.aborted) return
+      if (error instanceof PlacesRequestError && (error.status === 429 || error.status >= 500)) {
+        try {
+          const results = await findAddressSuggestions(typedQuery, sessionTokenRef.current, controller.signal, 'fallback-autocomplete')
+          if (controller.signal.aborted) return
+          setSuggestions(results)
+          setOpen(results.length > 0)
+          setMessage(results.length ? 'Select your address from the available results.' : 'Enter the address manually.')
+          return
+        } catch (fallbackError) {
+          if (controller.signal.aborted) return
+          setMessage(fallbackError instanceof Error ? fallbackError.message : 'Enter the address manually.')
+          return
+        }
+      }
       setMessage(
         error instanceof Error
           ? error.message
           : 'That address could not be loaded. Enter it manually.',
       )
     } finally {
-      setSelecting(false)
+      if (selectionRef.current === controller) {
+        selectionRef.current = null
+        setSelecting(false)
+      }
     }
   }
 
   return (
-    <div className="relative">
+    <div className="relative" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+    }}>
       <Input
         id={id}
         value={value}
         onChange={(event) => {
-          selectedValueRef.current = ''
+          setTypedQuery(event.target.value.trim())
+          setOpen(false)
+          setSuggestions([])
           onValueChange(event.target.value)
         }}
         onFocus={() => setOpen(suggestions.length > 0)}
-        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
         aria-invalid={invalid}
         aria-autocomplete="list"
         aria-controls={`${id}-suggestions`}
@@ -130,32 +160,31 @@ export default function AddressAutocomplete({
         disabled={disabled || selecting}
       />
 
-      {open && (
-        <div
-          id={`${id}-suggestions`}
-          role="listbox"
-          className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-[#DCE4EE] bg-white p-1 shadow-lg"
-        >
-          {suggestions.map((suggestion) => (
-            <button
-              key={suggestion.placeId}
-              type="button"
-              role="option"
-              aria-selected="false"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => void selectSuggestion(suggestion)}
-              className="block w-full rounded-lg px-3 py-2 text-left hover:bg-[#F2F8FA] focus:bg-[#F2F8FA] focus:outline-none"
-            >
-              <span className="block text-sm font-semibold text-[#0D1F3C]">
-                {suggestion.mainText}
-              </span>
-              {suggestion.secondaryText && (
-                <span className="block text-xs text-[#6E8199]">
-                  {suggestion.secondaryText}
+      {open && suggestions.length > 0 && (
+        <div className="absolute z-50 mt-1 w-full rounded-xl border border-[#DCE4EE] bg-white p-1 shadow-lg">
+          <div id={`${id}-suggestions`} role="listbox" className="max-h-56 overflow-y-auto">
+            {suggestions.map((suggestion) => (
+              <button
+                key={suggestion.placeId}
+                type="button"
+                role="option"
+                aria-selected="false"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void selectSuggestion(suggestion)}
+                className="block w-full rounded-lg px-3 py-2 text-left hover:bg-[#F2F8FA] focus:bg-[#F2F8FA] focus:outline-none"
+              >
+                <span className="block text-sm font-semibold text-[#0D1F3C]">
+                  {suggestion.mainText}
                 </span>
-              )}
-            </button>
-          ))}
+                {suggestion.secondaryText && (
+                  <span className="block text-xs text-[#6E8199]">
+                    {suggestion.secondaryText}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <AddressSearchAttribution provider={suggestions[0].provider} />
         </div>
       )}
 

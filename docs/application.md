@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **228 frontend source files**, **33 server TypeScript files**, **57 database migrations**, and **35 SQL validators**.
+The repository currently contains **229 frontend source files**, **33 server TypeScript files**, **57 database migrations**, and **35 SQL validators**.
 
 ## Technology Stack
 
@@ -129,7 +129,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `navigation` | 2 | 0 | 2 | 0 | 0 |
 | `news` | 6 | 2 | 0 | 3 | 0 |
 | `organisation-owner` | 4 | 1 | 1 | 1 | 0 |
-| `organisations` | 16 | 1 | 5 | 1 | 2 |
+| `organisations` | 17 | 1 | 6 | 1 | 2 |
 | `profile` | 8 | 2 | 5 | 0 | 1 |
 | `survey` | 23 | 2 | 10 | 5 | 2 |
 | `survey-templates` | 6 | 1 | 2 | 2 | 1 |
@@ -451,6 +451,7 @@ Only environment-variable names are documented. Values and secrets are never rea
 - `CULTUREXE_LOGO_URL`
 - `DEV`
 - `FEATURE_REQUEST_TO_EMAIL`
+- `GEOAPIFY_API_KEY`
 - `GOOGLE_MAPS_API_KEY`
 - `GOOGLE_PLACES_MONTHLY_LIMIT`
 - `IMPERSONATION_EXPIRATION_MINUTES`
@@ -552,7 +553,7 @@ The repository contains **49 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 228 |
+| Frontend source files | 229 |
 | Feature modules | 17 |
 | Server TypeScript files | 33 |
 | Supabase migrations | 57 |
@@ -560,7 +561,7 @@ The repository contains **49 detected automated test or validator files**.
 | Database tables detected | 29 |
 | Database functions detected | 58 |
 | Database triggers detected | 11 |
-| Environment keys detected | 44 |
+| Environment keys detected | 45 |
 | Error codes detected | 25 |
 
 ---

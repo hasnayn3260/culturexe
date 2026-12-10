@@ -1,10 +1,6 @@
-export type AddressFieldValues = {
-  registeredAddress: string
-  city: string
-  province: string
-  postalCode: string
-  country: string
-}
+import type { AddressFieldValues } from '../../../../shared/addressSuggestions.ts'
+
+export type { AddressFieldValues } from '../../../../shared/addressSuggestions.ts'
 
 export type GoogleAddressComponent = {
   longText?: string

@@ -47,11 +47,11 @@ Do not use production Supabase or Postmark secrets for routine local development
    ```
 
    Email, webhook and scheduled-delivery workflows also require the relevant Postmark and webhook variables documented in `.env.example`.
-   Organisation address autocomplete additionally requires the server-only
-   `GOOGLE_MAPS_API_KEY`. Enable Places API (New) for that Google Cloud project
-   and restrict the key to that API. The browser calls CultureXe's authenticated
-   `/api/places` proxy and never receives the Google key. Without this optional
-   variable, the organisation form continues to support manual address entry.
+   Address autocomplete in organisation and profile forms uses the authenticated
+   `/api/places` proxy. Set the server-only `GOOGLE_MAPS_API_KEY` for the primary
+   provider and restrict it to Places API (New). Set an optional
+   `GEOAPIFY_API_KEY` to keep autocomplete available during Google outages or
+   quota exhaustion. Both forms support manual entry when search is unavailable.
 
    Keep the Maps key in a dedicated CultureXe Google Cloud project. In Google
    Maps Platform > Quotas, set every enabled billable Places request quota to
@@ -93,6 +93,8 @@ The repository contains Supabase local configuration, but it does not contain pr
 - Variables prefixed with `VITE_` are browser-visible. Only public values belong there.
 - `GOOGLE_MAPS_API_KEY` is server-only and must be restricted to Places API
   (New). Never expose it through a `VITE_` variable.
+- `GEOAPIFY_API_KEY` is an optional server-only key for fallback address autocomplete.
+  Create a Geoapify project on the Free plan to use its included daily quota.
 - `GOOGLE_PLACES_MONTHLY_LIMIT` defaults to 9,000 and cannot exceed the
   database and server ceiling of 9,300 requests per calendar month.
 - `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` is server-only and must never be exposed through a `VITE_` variable.

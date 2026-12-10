@@ -4,6 +4,7 @@ import { ExternalLink, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SuggestedInput } from '@/components/ui/suggested-input'
+import AddressSearchAttribution from '@/features/organisations/components/AddressSearchAttribution'
 import {
   findAddressSuggestions,
   newPlacesSessionToken,
@@ -27,8 +28,13 @@ type SearchResult = {
   error?: string
 }
 
-function googleMapsUrl({ label, placeId }: AddressSuggestion): string {
-  const params = new URLSearchParams({ api: '1', query: label, query_place_id: placeId })
+function mapUrl(suggestion: AddressSuggestion): string {
+  if (suggestion.provider === 'geoapify') {
+    const { latitude, longitude } = suggestion
+    const params = new URLSearchParams({ mlat: String(latitude), mlon: String(longitude) })
+    return `https://www.openstreetmap.org/?${params}#map=17/${latitude}/${longitude}`
+  }
+  const params = new URLSearchParams({ api: '1', query: suggestion.label, query_place_id: suggestion.placeId })
   return `https://www.google.com/maps/search/?${params}`
 }
 
@@ -39,7 +45,7 @@ export default function LocationSiteField({ id, value, options, className, onVal
   const search = query.trim()
   const open = Boolean(sessionToken)
   const current = result?.query === search ? result : undefined
-  const panelId = `${id}-google-search`
+  const panelId = `${id}-address-search`
 
   useEffect(() => {
     if (!sessionToken || disabled || search.length < 3) return
@@ -52,7 +58,7 @@ export default function LocationSiteField({ id, value, options, className, onVal
         if (!controller.signal.aborted) {
           setResult({
             query: search,
-            error: error instanceof Error ? error.message : 'Google Maps search is unavailable.',
+            error: error instanceof Error ? error.message : 'Address search is unavailable.',
           })
         }
       }
@@ -92,13 +98,13 @@ export default function LocationSiteField({ id, value, options, className, onVal
         disabled={disabled}
       >
         <Search aria-hidden="true" />
-        {open ? 'Close Google search' : 'Search with Google'}
+        {open ? 'Close address search' : 'Search addresses'}
       </Button>
       {open && (
         <div id={panelId} className="space-y-2 rounded-lg border border-[#DCE4EE] bg-[#F7F9FC] p-3">
           <Input
             type="search"
-            aria-label="Search Google Maps for a site"
+            aria-label="Search for a site address"
             placeholder="Find a place or address"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -114,7 +120,7 @@ export default function LocationSiteField({ id, value, options, className, onVal
           {current?.suggestions?.map((suggestion) => (
             <a
               key={suggestion.placeId}
-              href={googleMapsUrl(suggestion)}
+              href={mapUrl(suggestion)}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center justify-between gap-2 rounded-md bg-white p-2 text-sm text-[#0D1F3C] hover:bg-[#EEF8F7] focus-visible:outline-[#1BBFB0]"
@@ -126,9 +132,7 @@ export default function LocationSiteField({ id, value, options, className, onVal
               <ExternalLink aria-label="Opens in a new tab" className="size-4 shrink-0" />
             </a>
           ))}
-          {!!current?.suggestions?.length && (
-            <p translate="no" className="whitespace-nowrap text-xs text-[#5E5E5E] font-[Roboto,sans-serif]">Google Maps</p>
-          )}
+          {current?.suggestions?.[0] && <AddressSearchAttribution provider={current.suggestions[0].provider} />}
         </div>
       )}
     </div>
