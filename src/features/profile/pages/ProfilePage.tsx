@@ -1,18 +1,14 @@
-import { useEffect, useState } from 'react'
 import { UserRound } from 'lucide-react'
 
 import { useAuth } from '@/hooks/useAuth'
-import supabase from '@/lib/supabaseClient'
 
 import ProfileDetailsTab, {
-  type ManagerOption,
   type ProfileDetails,
   type ProfileDetailsUpdate,
 } from '../components/ProfileDetailsTab'
 
 type ProfilePageProps = {
   organisationName?: string | null
-  managerOptions?: ManagerOption[]
 }
 
 type ProfileAuth = {
@@ -43,24 +39,10 @@ function getInitials(fullName?: string | null): string {
 
 export default function ProfilePage({
   organisationName,
-  managerOptions,
 }: ProfilePageProps) {
   const auth = useAuth() as unknown as ProfileAuth
-  const organisationId = auth.profile?.org_id
-  const [managerChoices, setManagerChoices] = useState<{ organisationId: string; options: ManagerOption[] }>()
   const fullName = auth.profile?.full_name || 'CultureXe User'
   const roleLabel = auth.role ? ROLE_LABELS[auth.role] || auth.role : 'User'
-
-  useEffect(() => {
-    if (managerOptions || !organisationId) return
-    const controller = new AbortController()
-    void supabase.rpc('list_my_profile_managers').abortSignal(controller.signal).then(({ data, error }) => {
-      if (!error && !controller.signal.aborted) {
-        setManagerChoices({ organisationId, options: data ?? [] })
-      }
-    })
-    return () => controller.abort()
-  }, [managerOptions, organisationId])
 
   return (
     <div className="space-y-6">
@@ -97,7 +79,6 @@ export default function ProfilePage({
           <ProfileDetailsTab
             profile={auth.profile}
             organisationName={organisationName}
-            managerOptions={managerOptions ?? (managerChoices?.organisationId === organisationId ? managerChoices?.options : undefined)}
             onSave={auth.updateProfile}
           />
         </div>

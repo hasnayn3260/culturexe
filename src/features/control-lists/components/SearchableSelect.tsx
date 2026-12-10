@@ -11,10 +11,10 @@ type Props = {
   id: string; value: string; options: Option[]; placeholder: string
   onValueChange: (value: string) => void; disabled?: boolean; invalid?: boolean
   required?: boolean; missingValueLabel?: string
-  createLabel?: string; onCreate?: (value: string) => Promise<unknown> | unknown
+  createLabel?: string; createDescription?: string; onCreate?: (value: string) => Promise<unknown> | unknown
 }
 
-export default function SearchableSelect({ id, value, options, placeholder, onValueChange, disabled, invalid, required, missingValueLabel, createLabel, onCreate }: Props) {
+export default function SearchableSelect({ id, value, options, placeholder, onValueChange, disabled, invalid, required, missingValueLabel, createLabel, createDescription, onCreate }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
@@ -115,7 +115,7 @@ export default function SearchableSelect({ id, value, options, placeholder, onVa
         <DialogHeader>
           <DialogTitle>Add {createLabel || 'option'}</DialogTitle>
           <DialogDescription>
-            This value will be selected and added to the shared platform control list.
+            {createDescription || 'This value will be selected and added to the shared platform control list.'}
           </DialogDescription>
         </DialogHeader>
         <div>

@@ -6,11 +6,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PhoneNumberInput, type PhoneNumberInputHandle } from '@/components/ui/phone-number-input'
-import { SuggestedInput } from '@/components/ui/suggested-input'
 import SearchableSelect from '@/features/control-lists/components/SearchableSelect'
 import { createControlValue, listProfileChoices } from '@/features/control-lists/services/controlListsClient'
 import type { ControlListKind } from '@/features/control-lists/types'
+import LocationSiteField from '@/features/users/components/LocationSiteField'
+import OrganisationBranchField from '@/features/users/components/OrganisationBranchField'
 import type { EmploymentPosition } from '@/features/users/types'
+import supabase from '@/lib/supabaseClient'
 
 export type ProfileDetails = {
   id?: string | null
@@ -34,7 +36,7 @@ export type ProfileDetailsUpdate = {
   phone: string | null
   department: string | null
   branch: string | null
-  manager_id: string | null
+  manager_id?: string | null
   location_site: string | null
   job_title: string | null
   position: EmploymentPosition | null
@@ -42,12 +44,11 @@ export type ProfileDetailsUpdate = {
   username: string | null
 }
 
-export type ManagerOption = { id: string; label: string }
+type ManagerOption = { id: string; label: string }
 
 type Props = {
   profile: ProfileDetails | null
   organisationName?: string | null
-  managerOptions?: ManagerOption[]
   onSave: (updates: ProfileDetailsUpdate) => Promise<unknown>
   onCancel?: () => void
   onSaved?: () => void
@@ -97,17 +98,18 @@ function validate(values: FormState, profile: ProfileDetails | null): FormErrors
   else if (fullName.length > 120) errors.fullName = 'Use 120 characters or fewer.'
   if (required) {
     if (!values.department.trim()) errors.department = 'Department is required.'
-    if (!values.branch.trim()) errors.branch = 'Branch is required.'
+    if (profile?.org_id && !values.branch.trim()) errors.branch = 'Branch is required.'
     if (!values.locationSite.trim()) errors.locationSite = 'Location or site is required.'
     if (!values.jobTitle.trim()) errors.jobTitle = 'Job title is required.'
     if (!values.position) errors.position = 'Employment level is required.'
     if (!values.hireDate) errors.hireDate = 'Start date is required.'
   }
-  if (values.managerId && values.managerId === profile?.id) errors.managerId = 'You cannot be your own manager.'
+  if (profile?.org_id && values.managerId && values.managerId === profile.id) errors.managerId = 'You cannot be your own manager.'
   const username = values.username.trim()
   if (username && (username.length < 3 || username.length > 50)) errors.username = 'Username must be between 3 and 50 characters.'
   else if (username && !USERNAME_PATTERN.test(username)) errors.username = 'Use letters, numbers, dots, underscores or hyphens only.'
   for (const field of ['department', 'branch', 'locationSite', 'jobTitle'] as const) {
+    if (field === 'branch' && !profile?.org_id) continue
     if (values[field].trim().length > 120) errors[field] = 'Use 120 characters or fewer.'
   }
   return errors
@@ -126,7 +128,7 @@ function FieldLabel({ htmlFor, children, required = false }: { htmlFor: string; 
   )
 }
 
-export default function ProfileDetailsTab({ profile, organisationName, managerOptions = [], onSave, onCancel, onSaved }: Props) {
+export default function ProfileDetailsTab({ profile, organisationName, onSave, onCancel, onSaved }: Props) {
   const [form, setForm] = useState<FormState>(() => toForm(profile))
   const [errors, setErrors] = useState<FormErrors>({})
   const [saving, setSaving] = useState(false)
@@ -135,11 +137,28 @@ export default function ProfileDetailsTab({ profile, organisationName, managerOp
   const [choices, setChoices] = useState<Awaited<ReturnType<typeof listProfileChoices>> | null>(null)
   const [choicesError, setChoicesError] = useState(false)
   const [choicesAttempt, setChoicesAttempt] = useState(0)
+  const [managerChoices, setManagerChoices] = useState<{ profileId: string; organisationId: string; options: ManagerOption[] }>()
   const phoneField = useRef<PhoneNumberInputHandle>(null)
   const required = profile?.role === 'client' || profile?.role === 'employee'
   const canManageChoices = profile?.role === 'superadmin'
+  const profileId = profile?.id
+  const organisationId = profile?.org_id
+  const managerOptions = managerChoices?.profileId === profileId && managerChoices?.organisationId === organisationId
+    ? managerChoices?.options ?? []
+    : []
 
   useEffect(() => { setForm(toForm(profile)); setErrors({}) }, [profile])
+
+  useEffect(() => {
+    if (!profileId || !organisationId) return
+    const controller = new AbortController()
+    void supabase.rpc('list_my_profile_managers').abortSignal(controller.signal).then(({ data, error }) => {
+      if (!error && !controller.signal.aborted) {
+        setManagerChoices({ profileId, organisationId, options: data ?? [] })
+      }
+    })
+    return () => controller.abort()
+  }, [profileId, organisationId])
 
   useEffect(() => {
     if (!profile?.id) return
@@ -177,7 +196,8 @@ export default function ProfileDetailsTab({ profile, organisationName, managerOp
       await onSave({
         full_name: form.fullName.trim().replace(/\s+/g, ' '), phone: nullable(phone.value),
         department: nullable(form.department), branch: nullable(form.branch),
-        manager_id: form.managerId || null, location_site: nullable(form.locationSite),
+        ...(organisationId && { manager_id: form.managerId || null }),
+        location_site: nullable(form.locationSite),
         job_title: nullable(form.jobTitle), position: form.position || null,
         hire_date: form.hireDate || null, username: form.username.trim().toLowerCase() || null,
       })
@@ -239,26 +259,47 @@ export default function ProfileDetailsTab({ profile, organisationName, managerOp
           <FieldError message={errors.department} />
         </div>
         <div>
-          <FieldLabel htmlFor="profile-branch" required={required}>Branch</FieldLabel>
-          <SuggestedInput id="profile-branch" options={choices?.branches ?? []} value={form.branch} onChange={(e) => setField('branch', e.target.value)} aria-invalid={Boolean(errors.branch)} className={inputClassName} placeholder="Select or enter a branch" />
+          <FieldLabel htmlFor="profile-branch" required={required && Boolean(profile?.org_id)}>Branch</FieldLabel>
+          <OrganisationBranchField
+            id="profile-branch"
+            organisationId={profile?.org_id}
+            value={form.branch}
+            options={choices?.branches ?? []}
+            className={inputClassName}
+            onValueChange={(value) => setField('branch', value)}
+            canAdd={canManageChoices}
+            required={required}
+            disabled={saving || !choices}
+            invalid={Boolean(errors.branch)}
+          />
           <FieldError message={errors.branch} />
         </div>
         <div>
           <FieldLabel htmlFor="profile-manager">Manager</FieldLabel>
           <SearchableSelect
+            key={organisationId ?? ''}
             id="profile-manager"
-            value={form.managerId}
-            options={[{ value: '', label: 'No manager' }, ...managerOptions.map((manager) => ({ value: manager.id, label: manager.label }))]}
+            value={organisationId ? form.managerId : ''}
+            options={organisationId ? [{ value: '', label: 'No manager' }, ...managerOptions.map((manager) => ({ value: manager.id, label: manager.label }))] : []}
             missingValueLabel="Previously assigned manager"
-            placeholder="Search managers"
+            placeholder={organisationId ? 'Search managers' : 'Assign an organisation to select a manager'}
             onValueChange={(value) => setField('managerId', value)}
             invalid={Boolean(errors.managerId)}
+            disabled={!organisationId || saving}
           />
           <FieldError message={errors.managerId} />
         </div>
         <div>
           <FieldLabel htmlFor="profile-location" required={required}>Location/site</FieldLabel>
-          <SuggestedInput id="profile-location" options={choices?.sites ?? []} value={form.locationSite} onChange={(e) => setField('locationSite', e.target.value)} aria-invalid={Boolean(errors.locationSite)} className={inputClassName} placeholder="Select or enter a location" />
+          <LocationSiteField
+            id="profile-location"
+            value={form.locationSite}
+            options={choices?.sites ?? []}
+            className={inputClassName}
+            onValueChange={(value) => setField('locationSite', value)}
+            invalid={Boolean(errors.locationSite)}
+            disabled={saving}
+          />
           <FieldError message={errors.locationSite} />
         </div>
         <div>

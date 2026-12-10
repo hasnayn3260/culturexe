@@ -43,7 +43,7 @@ flowchart LR
   Cron[Vercel scheduled jobs] --> Vercel
 ```
 
-The repository currently contains **225 frontend source files**, **33 server TypeScript files**, **57 database migrations**, and **35 SQL validators**.
+The repository currently contains **227 frontend source files**, **33 server TypeScript files**, **57 database migrations**, and **35 SQL validators**.
 
 ## Technology Stack
 
@@ -133,7 +133,7 @@ Routes are extracted from `src/App.jsx`. Role and MFA requirements are reported 
 | `profile` | 8 | 2 | 5 | 0 | 1 |
 | `survey` | 23 | 2 | 10 | 5 | 2 |
 | `survey-templates` | 6 | 1 | 2 | 2 | 1 |
-| `users` | 15 | 1 | 6 | 1 | 2 |
+| `users` | 17 | 1 | 8 | 1 | 2 |
 
 ### Cross-feature imports
 
@@ -552,7 +552,7 @@ The repository contains **49 detected automated test or validator files**.
 
 | Area | Count |
 | --- | --- |
-| Frontend source files | 225 |
+| Frontend source files | 227 |
 | Feature modules | 17 |
 | Server TypeScript files | 33 |
 | Supabase migrations | 57 |

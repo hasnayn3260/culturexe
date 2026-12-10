@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import {
   findAddressSuggestions,
   getAddressPlace,
+  newPlacesSessionToken,
   type AddressSuggestion,
 } from '../services/placesClient'
 import {
@@ -22,11 +23,6 @@ type AddressAutocompleteProps = {
   onAddressSelected: (address: AddressFieldValues) => void
 }
 
-function newSessionToken(): string {
-  return globalThis.crypto?.randomUUID?.() ||
-    `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`
-}
-
 export default function AddressAutocomplete({
   id,
   value,
@@ -36,7 +32,7 @@ export default function AddressAutocomplete({
   onValueChange,
   onAddressSelected,
 }: AddressAutocompleteProps) {
-  const sessionTokenRef = useRef(newSessionToken())
+  const sessionTokenRef = useRef(newPlacesSessionToken())
   const selectedValueRef = useRef('')
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([])
   const [open, setOpen] = useState(false)
@@ -101,7 +97,7 @@ export default function AddressAutocomplete({
       selectedValueRef.current = address.registeredAddress
       onAddressSelected(address)
       setSuggestions([])
-      sessionTokenRef.current = newSessionToken()
+      sessionTokenRef.current = newPlacesSessionToken()
     } catch (error) {
       setMessage(
         error instanceof Error

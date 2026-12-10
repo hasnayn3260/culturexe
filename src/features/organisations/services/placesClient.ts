@@ -11,6 +11,11 @@ export type AddressSuggestion = {
   secondaryText: string
 }
 
+export function newPlacesSessionToken(): string {
+  return globalThis.crypto?.randomUUID?.() ||
+    `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`
+}
+
 type PlacesErrorBody = { error?: string; message?: string }
 
 async function accessToken(): Promise<string> {
@@ -62,9 +67,10 @@ export async function findAddressSuggestions(
   input: string,
   sessionToken: string,
   signal?: AbortSignal,
+  action: 'autocomplete' | 'profile-location-autocomplete' = 'autocomplete',
 ): Promise<AddressSuggestion[]> {
   const response = await request<{ suggestions: AddressSuggestion[] }>({
-    action: 'autocomplete', input, sessionToken,
+    action, input, sessionToken,
   }, signal)
   return response.suggestions || []
 }

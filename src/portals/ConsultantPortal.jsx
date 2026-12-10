@@ -1414,18 +1414,6 @@ export default function ConsultantPortal() {
   const selectedOrganisation = organisations.find(({ id }) => id === organisationScope)
   const selectedManagedSurvey = currentManagedSurveys.find(({ id }) => id === effectiveSurveyScope)
   const profileOrganisation = organisations.find(({ id }) => id === profile?.org_id)
-  const profileManagerOptions = users
-    .filter(user =>
-      user.id !== profile?.id &&
-      user.org_id === profile?.org_id &&
-      user.active !== false &&
-      ['Manager', 'Senior Manager'].includes(user.position),
-    )
-    .map(user => ({
-      id: user.id,
-      label: `${user.full_name || user.email || 'Manager'}${user.position ? ` — ${user.position}` : ''}`,
-    }))
-    .sort((first, second) => first.label.localeCompare(second.label))
   const organisationContext = organisationScope === ALL_ORGANISATIONS
     ? 'All organisations'
     : selectedOrganisation?.name || 'Selected organisation'
@@ -3628,7 +3616,6 @@ export default function ConsultantPortal() {
           {screen === 'profile' && (
             <ProfilePage
               organisationName={profileOrganisation?.name}
-              managerOptions={profileManagerOptions}
             />
           )}
 

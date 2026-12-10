@@ -362,7 +362,6 @@ export default function ClientPortal() {
   const [triedNext,   setTriedNext]   = useState(false)
   const [showIncomplete, setShowIncomplete] = useState(false)
   const [profileOrganisationName, setProfileOrganisationName] = useState(null)
-  const [profileManagerOptions, setProfileManagerOptions] = useState([])
   const autoSaveTimer = useRef(null)
 
   useEffect(() => {
@@ -396,23 +395,14 @@ export default function ClientPortal() {
       if (!profile?.org_id) {
         if (active) {
           setProfileOrganisationName(null)
-          setProfileManagerOptions([])
         }
         return
       }
 
-      const [organisationResult, managersResult] = await Promise.all([
-        supabase.from('organisations').select('name').eq('id', profile.org_id).maybeSingle(),
-        supabase.rpc('list_my_profile_managers'),
-      ])
+      const organisationResult = await supabase.from('organisations').select('name').eq('id', profile.org_id).maybeSingle()
 
       if (!active) return
       setProfileOrganisationName(organisationResult.data?.name || null)
-      setProfileManagerOptions(
-        managersResult.error
-          ? []
-          : (managersResult.data || []).map((manager) => ({ id: manager.id, label: manager.label })),
-      )
     }
 
     loadProfileContext()
@@ -727,7 +717,6 @@ export default function ClientPortal() {
         {screen === 'profile' && (
           <ProfilePage
             organisationName={profileOrganisationName}
-            managerOptions={profileManagerOptions}
           />
         )}
 

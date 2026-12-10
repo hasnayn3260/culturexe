@@ -15,7 +15,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PhoneNumberInput, type PhoneNumberInputHandle } from '@/components/ui/phone-number-input'
-import { SuggestedInput } from '@/components/ui/suggested-input'
 import SearchableSelect from '@/features/control-lists/components/SearchableSelect'
 import { useControlLists } from '@/features/control-lists/hooks/useControlLists'
 
@@ -30,6 +29,8 @@ import {
   type UserFormErrors,
   type UserFormField,
 } from '../validation'
+import LocationSiteField from './LocationSiteField'
+import OrganisationBranchField from './OrganisationBranchField'
 
 type UserFormDialogProps = {
   open: boolean
@@ -351,12 +352,12 @@ export default function UserFormDialog({
                 id="user-organisation"
                 value={values.organisationId}
                 onChange={(event) => {
-                  setField('organisationId', event.target.value)
+                  const organisationId = event.target.value
+                  setField('organisationId', organisationId)
                   setField('managerId', '')
                   setField('department', '')
                   setField('jobTitle', '')
-                  setField('branch', '')
-                  setField('locationSite', '')
+                  setField('branch', !organisationId || organisationId === user?.organisationId ? user?.branch || '' : '')
                 }}
                 aria-invalid={Boolean(errors.organisationId)}
                 className={selectClassName}
@@ -402,20 +403,21 @@ export default function UserFormDialog({
             <div>
               <FieldLabel
                 htmlFor="user-branch"
-                required={requiresEmploymentDetails}
+                required={requiresEmploymentDetails && Boolean(values.organisationId)}
               >
                 Branch
               </FieldLabel>
-              <SuggestedInput
+              <OrganisationBranchField
                 id="user-branch"
+                organisationId={values.organisationId}
                 options={places.branches}
                 value={values.branch}
-                onChange={(event) => setField('branch', event.target.value)}
-                aria-invalid={Boolean(errors.branch)}
+                onValueChange={(value) => setField('branch', value)}
+                invalid={Boolean(errors.branch)}
                 className={inputClassName}
-                placeholder="Select or enter a branch"
                 required={requiresEmploymentDetails}
                 disabled={submitting}
+                canAdd
               />
               <FieldError message={errors.branch} />
             </div>
@@ -423,17 +425,18 @@ export default function UserFormDialog({
             <div>
               <FieldLabel htmlFor="user-manager">Manager</FieldLabel>
               <SearchableSelect
+                key={values.organisationId}
                 id="user-manager"
-                value={values.managerId}
-                options={[
+                value={values.organisationId ? values.managerId : ''}
+                options={values.organisationId ? [
                   { value: '', label: 'No manager' },
                   ...managerOptions.map((manager) => ({
                     value: manager.id,
                     label: `${manager.fullName || manager.email || manager.id} — ${manager.position}`,
                   })),
-                ]}
+                ] : []}
                 missingValueLabel="Previously assigned manager"
-                placeholder="Search managers"
+                placeholder={values.organisationId ? 'Search managers' : 'Assign an organisation to select a manager'}
                 onValueChange={(value) => setField('managerId', value)}
                 invalid={Boolean(errors.managerId)}
                 disabled={submitting || !values.organisationId}
@@ -448,14 +451,14 @@ export default function UserFormDialog({
               >
                 Location/site
               </FieldLabel>
-              <SuggestedInput
+              <LocationSiteField
+                key={`${open}-${user?.id ?? 'new'}`}
                 id="user-location"
                 options={places.sites}
                 value={values.locationSite}
-                onChange={(event) => setField('locationSite', event.target.value)}
-                aria-invalid={Boolean(errors.locationSite)}
+                onValueChange={(value) => setField('locationSite', value)}
+                invalid={Boolean(errors.locationSite)}
                 className={inputClassName}
-                placeholder="Select or enter a location"
                 required={requiresEmploymentDetails}
                 disabled={submitting}
               />

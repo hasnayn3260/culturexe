@@ -10,7 +10,7 @@ import {
 
 type Authenticated = {
   admin: SupabaseClient
-  userId: string
+  isSuperAdmin: boolean
 }
 
 type GoogleAutocompleteResponse = {
@@ -77,14 +77,14 @@ async function authenticate(request: Request): Promise<Authenticated | Response>
     .eq('id', user.id)
     .maybeSingle()
   if (profileResult.error) throw profileResult.error
-  if (
-    profileResult.data?.active === false ||
-    !['superadmin', 'super_admin'].includes(profileResult.data?.role || '')
-  ) {
-    return json({ error: 'Super-admin access is required.' }, 403)
+  if (!profileResult.data?.role || profileResult.data.active === false) {
+    return json({ error: 'An enabled profile is required.' }, 403)
   }
 
-  return { admin, userId: user.id }
+  return {
+    admin,
+    isSuperAdmin: ['superadmin', 'super_admin'].includes(profileResult.data.role),
+  }
 }
 
 async function reserveRequest(admin: SupabaseClient): Promise<boolean> {
@@ -212,13 +212,18 @@ async function route(request: Request): Promise<Response> {
     const authenticated = await authenticate(request)
     if (authenticated instanceof Response) return authenticated
 
-    let body: Record<string, unknown>
-    try {
-      body = await request.json() as Record<string, unknown>
-    } catch {
+    const input: unknown = await request.json().catch(() => null)
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
       return json({ error: 'Request body must be valid JSON.' }, 400)
     }
+    const body = input as Record<string, unknown>
 
+    if (body.action === 'profile-location-autocomplete') {
+      return await autocomplete(body, authenticated)
+    }
+    if (!authenticated.isSuperAdmin) {
+      return json({ error: 'Super-admin access is required.' }, 403)
+    }
     if (body.action === 'autocomplete') {
       return await autocomplete(body, authenticated)
     }

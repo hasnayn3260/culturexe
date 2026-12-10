@@ -561,6 +561,8 @@ The repository uses migration-based validation in some places and also has `supa
 
 ### Local setup
 
+The user runs package installation. When a dependency is needed, send the exact package command for the user to run. Leave package-manager installation, updates, and removals to the user, including commands such as `npm install` and `npm ci`.
+
 ```bash
 npm ci
 cp .env.example .env.development
@@ -574,6 +576,8 @@ mise exec -- npm run dev
 ```
 
 ### Quality and builds
+
+For routine code verification, run `npm run lint`, `npm run build`, and the project's existing test batch. The README lists the standard batch as `test:analytics`, `test:survey-files`, `test:reminders`, and `test:invitations`. Run the aggregate analytics command once because it already runs the individual analytics suites. Use additional browser checks, ad hoc scripts, or repeated runs only when the user requests them or when needed to diagnose a specific failure in the standard checks. Documentation-only edits can be verified by reviewing the diff.
 
 ```bash
 npm run build
@@ -704,7 +708,7 @@ Before finishing the next task, the agent should:
 
 1. State exactly what changed.
 2. State what existing behavior was deliberately preserved.
-3. Run proportionate verification.
+3. Use the standard verification commands under Quality and builds.
 4. Report any migration the user still needs to apply.
 5. Send the runnable verification SQL for every migration along with the migration itself, and state the expected all-PASS result.
 6. Avoid generic success claims if only part of the flow was tested.
