@@ -43,6 +43,7 @@ import {
   getUserStatus,
   hasNeverSignedIn,
   USER_STATUS_LABELS,
+  ACCESS_EMAIL_LABELS,
   USER_ONBOARDING_LABELS,
 } from '../types'
 
@@ -89,6 +90,7 @@ function sortValue(user: ManagedUser, key: UserSortKey): string | number {
     case 'active': return USER_STATUS_LABELS[getUserStatus(user)]
     case 'verified': return user.onboardingStatus === 'verified' ? 1 : 0
     case 'onboardingStatus': return USER_ONBOARDING_LABELS[user.onboardingStatus]
+    case 'accessEmail': return ACCESS_EMAIL_LABELS[user.accessEmail.status]
     case 'providers': return user.providers.join(', ')
     case 'providerType': return user.providerType || ''
     case 'authCreatedAt': return user.authCreatedAt || ''
@@ -157,6 +159,7 @@ export default function UsersPage() {
     activateUser,
     deactivateUser,
     deleteUser,
+    resendAccessEmail,
     importUsers,
   } = useUsers()
   const organisationState = useOrganisations()
@@ -164,6 +167,7 @@ export default function UsersPage() {
   const [sort, setSort] = useState<UserSort>({ ...DEFAULT_USER_SORT })
   const [formOpen, setFormOpen] = useState(false)
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null)
+  const [correctAccessEmail, setCorrectAccessEmail] = useState(false)
   const [actionOpen, setActionOpen] = useState(false)
   const [actionUser, setActionUser] = useState<ManagedUser | null>(null)
   const [action, setAction] = useState<UserConfirmationAction>('deactivate')
@@ -229,6 +233,7 @@ export default function UsersPage() {
           effectiveFilters.onboarding !== 'all' &&
           user.onboardingStatus !== effectiveFilters.onboarding
         ) return false
+        if (effectiveFilters.accessEmail !== 'all' && user.accessEmail.status !== effectiveFilters.accessEmail) return false
         if (
           effectiveFilters.department !== 'all' &&
           user.department !== effectiveFilters.department
@@ -257,13 +262,20 @@ export default function UsersPage() {
   }), [organisationScopedUsers])
 
   function openCreateDialog() {
+    setCorrectAccessEmail(false)
     setEditingUser(null)
     setFormOpen(true)
   }
 
   function openEditDialog(user: ManagedUser) {
+    setCorrectAccessEmail(false)
     setEditingUser(user)
     setFormOpen(true)
+  }
+
+  function openCorrectAccessEmail(user: ManagedUser) {
+    openEditDialog(user)
+    setCorrectAccessEmail(true)
   }
 
   function openActionDialog(
@@ -277,7 +289,19 @@ export default function UsersPage() {
 
   async function submitUser(values: UserFormValues) {
     if (editingUser) {
-      return updateUser({ ...values, id: editingUser.id })
+      if (!correctAccessEmail) return updateUser({ ...values, id: editingUser.id })
+      const bounce = editingUser.accessEmail.bounce
+      if (!bounce || values.email.toLowerCase() === bounce.email.toLowerCase()) {
+        throw new Error('Enter the corrected email address, or use Resend access email after reactivating the original address in Postmark.')
+      }
+      const updated = await updateUser({ ...values, id: editingUser.id })
+      try {
+        await resendAccessEmail(editingUser.id, bounce.messageId)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Try again from Actions.'
+        throw new Error(`The corrected address was saved. The resend could not be queued. ${message}`)
+      }
+      return updated
     }
 
     return createUser(values)
@@ -289,6 +313,10 @@ export default function UsersPage() {
   ) {
     if (selectedAction === 'activate') return activateUser(user.id)
     if (selectedAction === 'deactivate') return deactivateUser(user.id)
+    if (selectedAction === 'resend_access_email' && user.accessEmail.bounce) {
+      return resendAccessEmail(user.id, user.accessEmail.bounce.messageId)
+    }
+    if (selectedAction === 'resend_access_email') throw new Error('Refresh the user list to confirm the bounce before resending.')
     return deleteUser(user.id)
   }
 
@@ -310,7 +338,8 @@ export default function UsersPage() {
 
   const pageError = error || organisationState.error
   const formPending = pendingMutation?.name === 'create' ||
-    (pendingMutation?.name === 'update' && pendingMutation.userId === editingUser?.id)
+    ((pendingMutation?.name === 'update' || pendingMutation?.name === 'resend_access_email') &&
+      pendingMutation.userId === editingUser?.id)
   const actionPending = Boolean(
     pendingMutation && pendingMutation.userId === actionUser?.id,
   )
@@ -407,6 +436,8 @@ export default function UsersPage() {
         sort={sort}
         onSortChange={setSort}
         onEdit={openEditDialog}
+        onCorrectAccessEmail={openCorrectAccessEmail}
+        onResendAccessEmail={(user) => openActionDialog(user, 'resend_access_email')}
         onActivate={(user) => openActionDialog(user, 'activate')}
         onDeactivate={(user) => openActionDialog(user, 'deactivate')}
         onDelete={(user) => openActionDialog(user, 'delete')}
@@ -421,6 +452,7 @@ export default function UsersPage() {
         open={formOpen}
         onOpenChange={setFormOpen}
         mode={editingUser ? 'edit' : 'create'}
+        correctAccessEmail={correctAccessEmail}
         user={editingUser}
         organisations={organisationState.organisations}
         users={users}

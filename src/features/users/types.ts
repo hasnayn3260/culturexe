@@ -45,6 +45,21 @@ export type ManagerReference = {
   email: string | null
 }
 
+export const ACCESS_EMAIL_LABELS = {
+  none: 'No access email',
+  queued: 'Queued',
+  sent: 'Sent',
+  hard_bounced: 'Hard bounced',
+  unavailable: 'Bounce status unavailable',
+} as const
+
+export type AccessEmailStatus = keyof typeof ACCESS_EMAIL_LABELS
+
+export type AccessEmailDelivery = {
+  status: AccessEmailStatus
+  bounce: { messageId: string; email: string; bouncedAt: string; reason: string } | null
+}
+
 /**
  * User record returned by the future super-admin API. It combines protected
  * Supabase Auth information with the organisation data stored in
@@ -80,6 +95,7 @@ export type ManagedUser = {
   username: string | null
   mustChangePassword: boolean
   onboardingStatus: UserOnboardingStatus
+  accessEmail: AccessEmailDelivery
 
   providers: string[]
   providerType: string | null
@@ -128,6 +144,7 @@ export type UserFilters = {
   role: PlatformRole | 'all'
   status: UserStatusFilter
   onboarding: UserOnboardingStatus | 'all' | 'never_signed_in'
+  accessEmail: AccessEmailStatus | 'all'
   department: string
   branch: string
 }
@@ -150,6 +167,7 @@ export type UserSortKey =
   | 'active'
   | 'verified'
   | 'onboardingStatus'
+  | 'accessEmail'
   | 'providers'
   | 'providerType'
   | 'authCreatedAt'
@@ -170,6 +188,7 @@ export const DEFAULT_USER_FILTERS: UserFilters = {
   role: 'all',
   status: 'all',
   onboarding: 'all',
+  accessEmail: 'all',
   department: 'all',
   branch: 'all',
 }

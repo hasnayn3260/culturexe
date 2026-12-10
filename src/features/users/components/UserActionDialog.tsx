@@ -4,6 +4,7 @@ import {
   CircleCheck,
   CircleOff,
   LoaderCircle,
+  Mail,
   Trash2,
 } from 'lucide-react'
 
@@ -25,7 +26,7 @@ import { Label } from '@/components/ui/label'
 
 import type { ManagedUser } from '../types'
 
-export type UserConfirmationAction = 'activate' | 'deactivate' | 'delete'
+export type UserConfirmationAction = 'activate' | 'deactivate' | 'delete' | 'resend_access_email'
 
 type UserActionDialogProps = {
   open: boolean
@@ -69,6 +70,15 @@ const content = {
     icon: Trash2,
     iconClassName: 'bg-[#FFF0EE] text-[#D94A3A]',
     buttonClassName: 'bg-[#D94A3A] text-white hover:bg-[#C33D2F]',
+  },
+  resend_access_email: {
+    title: 'Resend this access email?',
+    description: 'Queue a new temporary password to the email shown below. For the original address, confirm the mailbox issue is resolved and reactivate it in Postmark first.',
+    confirmLabel: 'Queue resend',
+    successMessage: 'Access email queued for resend.',
+    icon: Mail,
+    iconClassName: 'bg-[#E7F9F7] text-[#087C72]',
+    buttonClassName: 'bg-[#1BBFB0] text-white hover:bg-[#16A99C]',
   },
 } satisfies Record<UserConfirmationAction, {
   title: string
@@ -145,6 +155,10 @@ export default function UserActionDialog({
             {details.description}
           </AlertDialogDescription>
         </AlertDialogHeader>
+
+        {action === 'resend_access_email' && (
+          <p className="break-all text-sm font-semibold text-[#314966]">{user?.email}</p>
+        )}
 
         {action === 'delete' && (
           <div className="space-y-4 rounded-xl border border-[#F1D1CC] bg-[#FFF8F7] p-4">

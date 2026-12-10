@@ -20,6 +20,9 @@ type ProfileRow = {
   full_name: string | null
   username: string | null
   org_id: string | null
+  active: boolean | null
+  must_change_password: boolean | null
+  onboarding_completed_at: string | null
 }
 
 type OrganisationRow = {
@@ -137,6 +140,38 @@ export async function queueTemporaryAccessEmail(
   if (error) throw error
 }
 
+export async function requeueBouncedAccessEmail(
+  admin: SupabaseClient,
+  userId: string,
+  messageId: string,
+): Promise<boolean> {
+  const next = new Date().toISOString()
+  const values = {
+    user_id: userId,
+    status: 'pending',
+    attempts: 0,
+    next_attempt_at: next,
+    claimed_at: null,
+    last_error_code: null,
+    last_error_message: null,
+    sent_at: null,
+    updated_at: next,
+  }
+  const updated = await admin.from('onboarding_email_queue')
+    .update(values)
+    .eq('user_id', userId).eq('status', 'sent').eq('postmark_message_id', messageId)
+    .select('id').maybeSingle()
+  if (updated.error) throw updated.error
+  if (updated.data) return true
+
+  // Older access emails may predate the queue. An existing job must win any race.
+  const inserted = await admin.from('onboarding_email_queue')
+    .upsert(values, { onConflict: 'user_id', ignoreDuplicates: true })
+    .select('id').maybeSingle()
+  if (inserted.error) throw inserted.error
+  return Boolean(inserted.data)
+}
+
 async function updateJobs(
   admin: SupabaseClient,
   ids: string[],
@@ -172,12 +207,22 @@ export async function processTemporaryAccessEmailQueue(
     try {
       const { data: profileData, error: profileError } = await admin
         .from('profiles')
-        .select('id, email, full_name, username, org_id')
+        .select('id, email, full_name, username, org_id, active, must_change_password, onboarding_completed_at')
         .eq('id', job.user_id)
         .maybeSingle()
       if (profileError) throw profileError
       const profile = profileData as ProfileRow | null
       if (!profile) throw new Error('The queued user profile no longer exists.')
+      if (profile.active === false || profile.must_change_password !== true || profile.onboarding_completed_at) {
+        await updateJobs(admin, [job.id], {
+          status: 'failed',
+          claimed_at: null,
+          last_error_code: 'ONBOARDING_EMAIL_INELIGIBLE',
+          last_error_message: 'The account is disabled or no longer requires temporary access.',
+        })
+        result.deferred += 1
+        continue
+      }
 
       // A new password is issued for every delivery attempt, so the password in
       // the first successfully delivered email is always the active password.

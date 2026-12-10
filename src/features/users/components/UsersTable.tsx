@@ -11,6 +11,7 @@ import {
   ArrowUpDown,
   CircleCheck,
   CircleOff,
+  Mail,
   MoreHorizontal,
   Pencil,
   Trash2,
@@ -35,7 +36,7 @@ import type {
   UserSort,
   UserSortKey,
 } from '../types'
-import { getUserStatus, USER_ONBOARDING_LABELS, USER_STATUS_LABELS } from '../types'
+import { ACCESS_EMAIL_LABELS, getUserStatus, USER_ONBOARDING_LABELS, USER_STATUS_LABELS } from '../types'
 
 type UsersTableProps = {
   users: ManagedUser[]
@@ -46,6 +47,8 @@ type UsersTableProps = {
   onActivate: (user: ManagedUser) => void
   onDeactivate: (user: ManagedUser) => void
   onDelete: (user: ManagedUser) => void
+  onCorrectAccessEmail: (user: ManagedUser) => void
+  onResendAccessEmail: (user: ManagedUser) => void
   onImpersonate: (user: ManagedUser) => void
   pendingUserId?: string | null
 }
@@ -148,6 +151,25 @@ const columns: Column[] = [
           <div className="mt-1 text-xs font-medium text-[#C87922]">
             Auth/profile mismatch
           </div>
+        )}
+      </div>
+    ),
+  },
+  {
+    id: 'accessEmail',
+    label: 'Access email',
+    width: 'min-w-52',
+    render: ({ accessEmail }) => (
+      <div className="max-w-60">
+        <Badge variant="outline" className={accessEmail.bounce
+          ? 'border-[#F1D1CC] bg-[#FFF0EE] text-[#A44732]'
+          : 'border-[#DCE4EE] text-[#526A88]'}>
+          {ACCESS_EMAIL_LABELS[accessEmail.status]}
+        </Badge>
+        {accessEmail.bounce && (
+          <p className="mt-1 text-xs leading-relaxed text-[#526A88]">
+            {formatDate(accessEmail.bounce.bouncedAt)} · {accessEmail.bounce.reason}
+          </p>
         )}
       </div>
     ),
@@ -297,6 +319,8 @@ export default function UsersTable({
   onActivate,
   onDeactivate,
   onDelete,
+  onCorrectAccessEmail,
+  onResendAccessEmail,
   onImpersonate,
   pendingUserId = null,
 }: UsersTableProps) {
@@ -493,7 +517,7 @@ export default function UsersTable({
                       <DropdownMenuContent
                         side="bottom"
                         align="end"
-                        className="w-44 rounded-xl bg-white p-1.5 text-[#0D1F3C] shadow-[0_12px_36px_rgba(13,31,60,0.16)] ring-[#E2E8F0]"
+                        className="w-56 rounded-xl bg-white p-1.5 text-[#0D1F3C] shadow-[0_12px_36px_rgba(13,31,60,0.16)] ring-[#E2E8F0]"
                       >
                         <DropdownMenuGroup>
                           <DropdownMenuItem
@@ -503,6 +527,18 @@ export default function UsersTable({
                             <Pencil className="text-[#4A6380]" />
                             Edit user
                           </DropdownMenuItem>
+                          {user.accessEmail.status === 'hard_bounced' && user.mustChangePassword && user.active && user.onboardingStatus !== 'verified' && (
+                            <>
+                              <DropdownMenuItem onClick={() => onCorrectAccessEmail(user)} className="gap-2 rounded-lg px-2 py-2 text-[13px]">
+                                <Pencil className="text-[#087C72]" />
+                                Correct email and resend
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => onResendAccessEmail(user)} className="gap-2 rounded-lg px-2 py-2 text-[13px]">
+                                <Mail className="text-[#087C72]" />
+                                Resend access email
+                              </DropdownMenuItem>
+                            </>
+                          )}
                           {user.role !== 'superadmin' && user.active && user.emailConfirmedAt && (
                             <DropdownMenuItem
                               onClick={() => onImpersonate(user)}

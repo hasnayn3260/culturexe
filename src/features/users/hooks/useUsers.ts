@@ -9,6 +9,7 @@ import {
   deleteManagedUser,
   importManagedUsers,
   listManagedUsers,
+  resendManagedUserAccessEmail,
   updateManagedUser,
 } from '../services/usersClient'
 import type { UserImportProgressCallback } from '../services/usersClient'
@@ -25,6 +26,7 @@ type MutationName =
   | 'activate'
   | 'deactivate'
   | 'delete'
+  | 'resend_access_email'
   | 'import'
 
 type PendingMutation = {
@@ -161,6 +163,18 @@ export function useUsers() {
     }
   }, [])
 
+  const resendAccessEmail = useCallback(async (userId: string, bounceMessageId: string) => {
+    setPendingMutation({ name: 'resend_access_email', userId })
+    try {
+      await resendManagedUserAccessEmail(userId, bounceMessageId)
+      setUsers((current) => current.map((user) => user.id === userId
+        ? { ...user, accessEmail: { status: 'queued', bounce: null } }
+        : user))
+    } finally {
+      setPendingMutation(null)
+    }
+  }, [])
+
   const importUsers = useCallback(async (
     organisationId: string,
     rows: UserImportValues[],
@@ -195,6 +209,7 @@ export function useUsers() {
     activateUser,
     deactivateUser,
     deleteUser,
+    resendAccessEmail,
     importUsers,
   }
 }

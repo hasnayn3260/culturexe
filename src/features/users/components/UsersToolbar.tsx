@@ -9,7 +9,7 @@ import type {
   OrganisationReference,
   UserFilters,
 } from '../types'
-import { DEFAULT_USER_FILTERS, USER_ONBOARDING_LABELS, USER_STATUS_LABELS } from '../types'
+import { ACCESS_EMAIL_LABELS, DEFAULT_USER_FILTERS, USER_ONBOARDING_LABELS, USER_STATUS_LABELS } from '../types'
 import { downloadUserImportTemplate } from '../import/downloadUserImportTemplate'
 
 type UsersToolbarProps = {
@@ -56,6 +56,7 @@ export default function UsersToolbar({
     filters.role !== DEFAULT_USER_FILTERS.role ||
     filters.status !== DEFAULT_USER_FILTERS.status ||
     filters.onboarding !== DEFAULT_USER_FILTERS.onboarding ||
+    filters.accessEmail !== DEFAULT_USER_FILTERS.accessEmail ||
     filters.department !== DEFAULT_USER_FILTERS.department ||
     filters.branch !== DEFAULT_USER_FILTERS.branch
 
@@ -183,6 +184,18 @@ export default function UsersToolbar({
           <option value="all">All onboarding statuses</option>
           <option value="never_signed_in">Never signed in</option>
           {Object.entries(USER_ONBOARDING_LABELS).map(([status, label]) => (
+            <option key={status} value={status}>{label}</option>
+          ))}
+        </select>
+
+        <select
+          value={filters.accessEmail}
+          onChange={(event) => update('accessEmail', event.target.value as UserFilters['accessEmail'])}
+          aria-label="Filter by access email delivery"
+          className={`${selectClassName} w-47.5`}
+        >
+          <option value="all">All access emails</option>
+          {Object.entries(ACCESS_EMAIL_LABELS).map(([status, label]) => (
             <option key={status} value={status}>{label}</option>
           ))}
         </select>

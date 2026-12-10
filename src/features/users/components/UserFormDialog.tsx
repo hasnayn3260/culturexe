@@ -36,6 +36,7 @@ type UserFormDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   mode: 'create' | 'edit'
+  correctAccessEmail?: boolean
   user?: ManagedUser | null
   organisations: OrganisationReference[]
   users: ManagedUser[]
@@ -135,6 +136,7 @@ export default function UserFormDialog({
   open,
   onOpenChange,
   mode,
+  correctAccessEmail = false,
   user,
   organisations,
   users,
@@ -215,7 +217,7 @@ export default function UserFormDialog({
 
     try {
       await onSubmit(result.data)
-      showToast(isEdit ? 'User updated successfully.' : 'User created successfully.')
+      showToast(correctAccessEmail ? 'Email corrected and access email queued.' : isEdit ? 'User updated successfully.' : 'User created successfully.')
       onOpenChange(false)
     } catch (error) {
       const message = error instanceof Error
@@ -589,7 +591,7 @@ export default function UserFormDialog({
               className="h-10 bg-[#1BBFB0] px-5 font-bold text-white hover:bg-[#16A99C]"
             >
               {submitting && <LoaderCircle className="animate-spin" />}
-              {isEdit ? 'Save changes' : 'Create and invite'}
+              {correctAccessEmail ? 'Save email and queue resend' : isEdit ? 'Save changes' : 'Create and invite'}
             </Button>
           </DialogFooter>
         </form>

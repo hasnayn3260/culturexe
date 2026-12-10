@@ -406,6 +406,61 @@ export function sendTemporaryAccessEmail({
   })
 }
 
+export type TemporaryAccessBounce = {
+  messageId: string
+  email: string
+  bouncedAt: string
+  reason: string
+  inactive: boolean
+}
+
+export async function listTemporaryAccessHardBounces(messageId?: string): Promise<TemporaryAccessBounce[]> {
+  const token = env('POSTMARK_SERVER_TOKEN')
+  if (!token) throw new Error('Postmark is not configured.')
+  const config = CATEGORY_CONFIG.accounts
+  const params = new URLSearchParams({
+    count: '500',
+    offset: '0',
+    type: 'HardBounce',
+    tag: 'temporary-access',
+    messagestream: env(config.streamEnv) || config.defaultStream,
+  })
+  if (messageId) params.set('messageID', messageId)
+
+  const bounces: TemporaryAccessBounce[] = []
+  const signal = AbortSignal.timeout(5000)
+  for (let offset = 0; offset < 10000; offset += 500) {
+    params.set('offset', String(offset))
+    const response = await fetch(`https://api.postmarkapp.com/bounces?${params}`, {
+      headers: { Accept: 'application/json', 'X-Postmark-Server-Token': token },
+      signal,
+    })
+    if (!response.ok) throw new Error(`Postmark bounce lookup failed (HTTP ${response.status}).`)
+    const page = await response.json() as { TotalCount?: number; Bounces?: Array<{
+      MessageID?: string
+      Email?: string
+      BouncedAt?: string
+      Description?: string
+      Inactive?: boolean
+    }> }
+    if (!Array.isArray(page.Bounces) || typeof page.TotalCount !== 'number') {
+      throw new Error('Postmark returned an invalid bounce response.')
+    }
+    for (const bounce of page.Bounces) {
+      if (!bounce.MessageID || !bounce.Email || !bounce.BouncedAt) continue
+      bounces.push({
+        messageId: bounce.MessageID.toLowerCase(),
+        email: bounce.Email,
+        bouncedAt: bounce.BouncedAt,
+        reason: bounce.Description?.trim().slice(0, 240) || 'The recipient server permanently rejected the message.',
+        inactive: bounce.Inactive !== false,
+      })
+    }
+    if (page.Bounces.length < 500 || offset + 500 >= page.TotalCount) break
+  }
+  return bounces
+}
+
 export function sendClientEmailMfaCodeEmail(input: {
   to: string
   model: ClientEmailMfaTemplateModel

@@ -252,6 +252,13 @@ export async function deactivateManagedUser(id: string): Promise<void> {
   await setManagedUserAction(id, 'deactivate')
 }
 
+export async function resendManagedUserAccessEmail(id: string, bounceMessageId: string): Promise<void> {
+  await adminUsersRequest({
+    method: 'PATCH',
+    body: { id, action: 'resend_access_email', bounceMessageId },
+  })
+}
+
 export async function deleteManagedUser(id: string): Promise<void> {
   await adminUsersRequest<ActionResponse>({
     method: 'DELETE',

@@ -1,9 +1,10 @@
 import { createClient, type User } from '@supabase/supabase-js'
 
 import { normalizeUserImportPhone } from '../../shared/userImportPhone.js'
-import type { UserOnboardingStatus } from '../../src/features/users/types.js'
+import type { AccessEmailDelivery, UserOnboardingStatus } from '../../src/features/users/types.js'
+import { listTemporaryAccessHardBounces } from '../email/postmark.js'
 import { describeError, normaliseApiPayload } from '../errors.js'
-import { queueTemporaryAccessEmail } from './onboardingEmailQueue.js'
+import { queueTemporaryAccessEmail, requeueBouncedAccessEmail } from './onboardingEmailQueue.js'
 import { generateTemporaryPassword } from './temporaryPassword.js'
 import { availableUsername } from './username.js'
 
@@ -79,6 +80,7 @@ type RequestBody = {
   id?: unknown
   action?: unknown
   values?: unknown
+  bounceMessageId?: unknown
 }
 
 type ValidationResult =
@@ -405,6 +407,7 @@ function managedUser(
   organisations: Map<string, OrganisationRow>,
   profiles: Map<string, ProfileRow>,
   impersonationWindows: ImpersonationWindow[],
+  accessEmail: AccessEmailDelivery,
 ) {
   const organisation = profile?.org_id
     ? organisations.get(profile.org_id) || null
@@ -446,7 +449,50 @@ function managedUser(
     profileCreatedAt: profile?.created_at || null,
     lastSignInAt: user.last_sign_in_at || null,
     onboardingStatus: getOnboardingStatus(user, profile, impersonationWindows),
+    accessEmail,
   }
+}
+
+async function listQueuedAccessEmailUsers(admin: ReturnType<typeof createAdminClient>, userId?: string) {
+  const queued = new Set<string>()
+  for (let offset = 0; ; offset += 500) {
+    let query = admin.from('onboarding_email_queue').select('user_id')
+      .in('status', ['pending', 'processing', 'paused']).order('user_id')
+    if (userId) query = query.eq('user_id', userId)
+    const { data, error } = await query.range(offset, offset + 499)
+    if (error) throw error
+    for (const row of data) queued.add(row.user_id)
+    if (data.length < 500) return queued
+  }
+}
+
+async function lookupHardBounces(messageId?: string) {
+  try {
+    const bounces = await listTemporaryAccessHardBounces(messageId)
+    const byMessage = new Map<string, NonNullable<AccessEmailDelivery['bounce']>>()
+    for (const { messageId, email, bouncedAt, reason } of bounces) {
+      const previous = byMessage.get(messageId)
+      if (!previous || Date.parse(bouncedAt) > Date.parse(previous.bouncedAt)) {
+        byMessage.set(messageId, { messageId, email, bouncedAt, reason })
+      }
+    }
+    return byMessage
+  } catch {
+    return null
+  }
+}
+
+function accessEmailDelivery(
+  profile: ProfileRow | undefined,
+  queued: Set<string>,
+  bounces: Awaited<ReturnType<typeof lookupHardBounces>>,
+): AccessEmailDelivery {
+  if (profile && queued.has(profile.id)) return { status: 'queued', bounce: null }
+  const messageId = profile?.onboarding_email_message_id?.toLowerCase()
+  const bounce = messageId ? bounces?.get(messageId) : undefined
+  if (bounce) return { status: 'hard_bounced', bounce }
+  if (messageId && !bounces) return { status: 'unavailable', bounce: null }
+  return { status: messageId || profile?.onboarding_email_sent_at ? 'sent' : 'none', bounce: null }
 }
 
 async function getManagedUser(
@@ -484,12 +530,17 @@ async function getManagedUser(
     ((orgResult.data || []) as OrganisationRow[]).map((org) => [org.id, org]),
   )
 
+  const [queued, bounces] = await Promise.all([
+    listQueuedAccessEmailUsers(admin, id),
+    profile?.onboarding_email_message_id ? lookupHardBounces(profile.onboarding_email_message_id) : null,
+  ])
   return managedUser(
     authData.user,
     profile || undefined,
     organisationMap,
     profileMap,
     impersonations.get(id) ?? [],
+    accessEmailDelivery(profile || undefined, queued, bounces),
   )
 }
 
@@ -672,11 +723,13 @@ async function listImpersonationWindows(
 }
 
 async function handleGet(admin: ReturnType<typeof createAdminClient>) {
-  const [authUsers, profiles, organisationsResult, impersonations] = await Promise.all([
+  const [authUsers, profiles, organisationsResult, impersonations, queued, bounces] = await Promise.all([
     listAllAuthUsers(admin),
     listProfiles(admin),
     admin.from('organisations').select('id, name'),
     listImpersonationWindows(admin),
+    listQueuedAccessEmailUsers(admin),
+    lookupHardBounces(),
   ])
 
   if (organisationsResult.error) throw organisationsResult.error
@@ -697,6 +750,7 @@ async function handleGet(admin: ReturnType<typeof createAdminClient>) {
         organisationMap,
         profileMap,
         impersonations.get(user.id) ?? [],
+        accessEmailDelivery(profileMap.get(user.id), queued, bounces),
       )),
   })
 }
@@ -762,6 +816,43 @@ async function handlePatch(
   const id = cleanString(body.id)
   const action = cleanString(body.action)
   if (!UUID_PATTERN.test(id)) return json({ error: 'A valid user ID is required.' }, 400)
+
+  if (action === 'resend_access_email') {
+    const [{ data: authData, error: authError }, { data: profile, error: profileError }] = await Promise.all([
+      admin.auth.admin.getUserById(id),
+      admin.from('profiles').select('active, email, must_change_password, onboarding_completed_at, onboarding_email_message_id')
+        .eq('id', id).maybeSingle(),
+    ])
+    if (authError) throw authError
+    if (profileError) throw profileError
+    const email = cleanString(authData.user?.email).toLowerCase()
+    const messageId = cleanString(profile?.onboarding_email_message_id)
+    if (!profile || profile.active === false || !profile.must_change_password || profile.onboarding_completed_at) {
+      return json({ error: 'This account no longer qualifies for a temporary access email.' }, 409)
+    }
+    if (!email || email !== cleanString(profile.email).toLowerCase()) {
+      return json({ error: 'Save the correct email in Edit user before resending.' }, 409)
+    }
+    if (!messageId || cleanString(body.bounceMessageId).toLowerCase() !== messageId.toLowerCase()) {
+      return json({ error: 'The access email has changed. Refresh the user list before retrying.' }, 409)
+    }
+
+    let bounces
+    try {
+      bounces = (await listTemporaryAccessHardBounces(messageId))
+        .filter((bounce) => bounce.messageId === messageId.toLowerCase())
+    } catch {
+      return json({ error: 'Postmark bounce status is unavailable. Try again shortly.' }, 503)
+    }
+    if (!bounces.length) return json({ error: 'Postmark has no hard bounce for this access email.' }, 409)
+    if (bounces.some((bounce) => bounce.inactive && bounce.email.toLowerCase() === email)) {
+      return json({ error: 'Correct the address in Edit user, or reactivate the confirmed address in Postmark before resending.' }, 409)
+    }
+    if (!await requeueBouncedAccessEmail(admin, id, messageId)) {
+      return json({ error: 'This access email is already queued or the last send has changed. Refresh the user list.' }, 409)
+    }
+    return json({ id, action }, 202)
+  }
 
   if (action === 'activate' || action === 'deactivate') {
     if (action === 'deactivate') {
